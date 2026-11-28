@@ -4,8 +4,8 @@ import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.errors import ErrorCode, InvalidUpdateError
 
-from state.durable import FileSaver, recover, run_once
-from state.parallel import overwrite_demo, run_reduced, run_unreduced
+from state.durable import CONFIG, FileSaver, recover, run_once
+from state.parallel import overwrite_demo, run_reduced, run_status, run_unreduced
 from state.run_state import merge_status
 
 
@@ -37,3 +37,11 @@ def test_durable_saver_keeps_thread_after_restart(tmp_path):
     run_once(FileSaver(path))
     assert recover(FileSaver(path)) == {
         "supplier_sku": "NV-ALDSWORTH-DM", "price_cents": 39900}
+
+
+def test_thread_id_is_tenant_scoped():
+    assert CONFIG["configurable"]["thread_id"].startswith("merchant-")
+
+
+def test_step_status_merges_in_parallel_graph():
+    assert run_status() == {"price": "done", "title": "failed"}

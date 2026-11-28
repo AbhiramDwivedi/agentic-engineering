@@ -82,15 +82,15 @@
 <rect class="chip chip-code" x="166" y="192" width="286" height="26" rx="2"/>
 <text class="item txt" x="178" y="209">checkpointer, keyed by <tspan class="mono">thread_id</tspan></text>
 <rect class="chip chip-code" x="166" y="224" width="286" height="26" rx="2"/>
-<text class="item txt" x="178" y="241">ADK <tspan class="mono">temp:</tspan> keys</text>
-<text class="foot txt-code" x="166" y="276">As old as databases. No model needed.</text>
-
-<!-- top right: empty -->
-<rect class="ghost" x="478" y="116" width="298" height="178" rx="18"/>
-<text class="item txt-mute" x="627" y="186" text-anchor="middle" font-weight="700">nothing here</text>
-<text class="item txt-mute" x="627" y="212" text-anchor="middle">State is code deciding throughout.</text>
-<text class="item txt-mute" x="627" y="232" text-anchor="middle">The model sees only the slice</text>
-<text class="item txt-mute" x="627" y="250" text-anchor="middle">a step renders into the prompt.</text>
+<text class="item txt" x="178" y="241">ADK unprefixed and <tspan class="mono">temp:</tspan> keys</text>
+<text class="foot txt-code" x="166" y="276">As old as databases. No model n<!-- top right: run notes the model writes -->
+<rect class="model-box" x="478" y="116" width="298" height="178" rx="18"/>
+<rect class="chip chip-model" x="494" y="128" width="266" height="26" rx="13"/>
+<text class="item txt" x="508" y="145">notes the agent keeps for its own task</text>
+<rect class="chip chip-model" x="494" y="160" width="266" height="26" rx="13"/>
+<text class="item txt" x="508" y="177">a todo list for this run</text>
+<text class="foot txt-model" x="494" y="258">The model picks what to write. Your code</text>
+<text class="foot txt-model" x="494" y="276">owns the file, its schema, its lifetime.</text> prompt.</text>
 
 <!-- straddler: progress file -->
 <rect class="straddle" x="196" y="300" width="536" height="42" rx="4"/>

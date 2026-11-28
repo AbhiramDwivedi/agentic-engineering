@@ -67,7 +67,7 @@ def build(checkpointer):
     return g.compile(checkpointer=checkpointer)
 
 
-config = {"configurable": {"thread_id": "listing-NV-ALDSWORTH-DM"}}
+config = {"configurable": {"thread_id": "merchant-m042:listing-NV-ALDSWORTH-DM:run-1"}}  # tenant, listing, run
 # Process 1: build(saver).invoke({"supplier_sku": "NV-ALDSWORTH-DM",
 #                                 "price_cents": 0}, config)
 # Process 2 (after restart), a new saver over the same storage:

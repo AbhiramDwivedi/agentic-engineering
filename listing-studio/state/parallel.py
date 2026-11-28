@@ -68,3 +68,17 @@ def overwrite_demo() -> list:
     g.add_edge("a", "b")
     g.add_edge("b", END)
     return g.compile().invoke({"flags": []})["flags"]
+
+
+def run_status() -> dict:
+    """Two parallel nodes write different keys of step_status; the reducer merges them."""
+    g = StateGraph(RunState)
+    g.add_node("price_status", lambda s: {"step_status": {"price": "done"}})
+    g.add_node("title_status", lambda s: {"step_status": {"title": "failed"}})
+    g.add_edge(START, "price_status")
+    g.add_edge(START, "title_status")
+    g.add_edge("price_status", END)
+    g.add_edge("title_status", END)
+    out = g.compile().invoke({"supplier_sku": "NV-ALDSWORTH-DM", "price_cents": 39000,
+                              "step_status": {}, "flags": []})
+    return out["step_status"]
