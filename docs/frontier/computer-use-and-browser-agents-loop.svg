@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 560" width="800" height="560" role="img" aria-labelledby="ttl desc">
   <title id="ttl">Computer use: the model chooses each UI action; your code observes, executes and verifies</title>
-  <desc id="desc">A loop diagram. Your code, drawn as rectangles, captures an observation (a screenshot or an accessibility snapshot) and sends it to the model; the model, drawn rounded, chooses the next UI action as a tool call; your code executes that action in an isolated browser, returns the result or a structured error if it failed, and observes again. The model never touches the machine. Outside the loop, a separate rectangle owned by your code takes the downloaded file and verifies the end state (the file exists, parses, and every row is the right region) rather than trusting the model's "done". Only on a pass does the file reach the Repricer downstream; on a failure the run ends as a structured failure and yesterday's prices stay, flagged stale.</desc>
+  <desc id="desc">A loop diagram. Your code, drawn as rectangles, captures an observation (a screenshot or an accessibility snapshot) and sends it to the model; the model, drawn rounded, chooses the next UI action as a tool call; your code executes that action in an isolated browser, returns the result or a structured error if it failed, and observes again. The model never touches the machine. Outside the loop, a separate rectangle owned by your code takes the downloaded file and verifies the end state (the file parses and is the right supplier's sheet, for the right region and effective date, with priced rows) rather than trusting the model's "done". Only on a pass does the file reach the Repricer downstream; on a failure the run ends as a structured failure and yesterday's prices stay, flagged stale.</desc>
   <style>
   text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   .h1 { font-size: 18px; font-weight: 700; }
@@ -116,8 +116,8 @@
   <rect class="gate-box" x="48" y="410" width="330" height="100"/>
   <text class="tag-lbl txt-code" x="64" y="432">YOUR CODE, OUTSIDE THE LOOP</text>
   <text class="card-t txt" x="64" y="456">4 · Verify the end state</text>
-  <text class="sub txt-mute" x="64" y="478">file exists, parses, every row is the</text>
-  <text class="sub txt-mute" x="64" y="494">right region. Not the model's “done”.</text>
+  <text class="sub txt-mute" x="64" y="478">right supplier, region and date, with</text>
+  <text class="sub txt-mute" x="64" y="494">priced rows. Not the model's “done”.</text>
 
   <!-- Verify -> Downstream on pass -->
   <path class="wire-good" d="M378,460 L498,460" marker-end="url(#arwGood)"/>
