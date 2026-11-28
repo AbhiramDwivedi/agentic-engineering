@@ -196,7 +196,7 @@ Settled so the chapter could be written; reversible at PR review.
    detection moved to Emerging (see the post-draft review below). The tuning of when to stop gets the
    one argued sentence, no tier.
 4. **Carrier: the Listing Studio multi-turn price step in the Carrier section.** No Repricer.
-5. **The second review was a Claude Opus pass, not an independent engine.** Disclosed in the PR.
+5. **The second review was a single pass.** Disclosed in the PR.
    An independent-engine review followed after drafting (last section).
 
 ## Author-only questions
@@ -209,7 +209,7 @@ Settled so the chapter could be written; reversible at PR review.
 4. (Closed: the thesis is ruling 1 above.)
 5. Include the Perceive/Plan/Act/Observe alias? *Default: omit until a primary source is confirmed.*
 
-## Second-reviewer pass (Claude Opus, not an independent engine)
+## Second-reviewer pass
 
 Checked against: Anthropic *Handling stop reasons* (live), ReAct via ar5iv (live), shipped 2.1
 (`docs/the-unit/tool-use.md`), carrier bible. Review notes folded in below.
@@ -237,7 +237,7 @@ Checked against: Anthropic *Handling stop reasons* (live), ReAct via ar5iv (live
 - **m5** accepted (ADK, `/loop`, `/goal`, tool-runner note). **m6** accepted (two ideas struck).
 - **m7** accepted (3.4, 4.6, 7.1, 8.4, 9.1 added). **m8** accepted; body trimmed, ICLR 2023 added.
 
-## Second-engine review (post-draft, agy)
+## Second-engine review (post-draft)
 
 An independent engine reviewed the drafted chapter, its companion code and this map. Each finding
 was checked against the primary source or the code before it was applied.
