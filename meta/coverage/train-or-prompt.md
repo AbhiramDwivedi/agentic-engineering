@@ -10,18 +10,22 @@
 an offline engineering decision; tuning changes the worker's weights, not who owns runtime
 control flow.
 
-**Thesis (one sentence):** Fine-tune only after evals, prompting and retrieval have hit a ceiling
-on consistency, latency or unit cost, and only if you can afford to redo the work whenever the
-base model retires; do not fine-tune to teach a model facts.
+**Thesis (one sentence):** Fine-tune when a held-out comparison shows that changing behavior or
+cutting recurring inference cost justifies the training and maintenance bill, and you can afford
+to redo the work when you migrate to a new base (forced on hosted models, chosen on open
+weights); keep changing facts outside the weights and retrieve them first.
 
 ## The mental model (what the reader must leave with)
 
 Diagnose the failure first. Missing or stale knowledge is a context problem (retrieve it).
 Inconsistent format, tone or task execution is a behavior problem (prompt first, then train).
 Cost or latency at fixed quality is an efficiency problem (a smaller model, possibly a tuned
-one). Training is the most expensive rung, needs an eval baseline to justify and measure it, and
-ties you to a base model the vendor will retire. The ladder: eval, prompt, context and retrieval,
-automated prompt optimization (one line, then 9.7), and only then weights. The behavior-versus-
+one). Training needs an eval baseline to justify and measure it, a training set that meets its own
+bar, and a hosted tune ties you to a base model the vendor will retire. The eval is the common
+prerequisite; after it, the usual order for behavior is prompt, supplied evidence, automated
+prompt optimization (one line, then 9.7), and only then weights. The order is a default, not a
+linear rule (OpenAI's accuracy guide says so and shows retrieval lowering accuracy on a behavior
+task). The behavior-versus-
 knowledge split is OpenAI's framing ("Optimizing LLM accuracy"); credit it. It holds for
 fine-tuning, not for continued pretraining (out of scope).
 
@@ -33,12 +37,18 @@ Ranked. `[+]` = no existing text (stub only). Eight items.
    gap, and which rung fixes which; the two levers are "additive, not exclusive" (OpenAI).
    *Skip it:* training to fix what context would have fixed, the catalog's "Fine-tuning as a
    flinch". **Established.** RAFT (Zhang et al., arXiv:2403.10131) belongs here as the
-   combination case: tune the model to quote relevant passages and ignore distractors. **Emerging.**
+   combination case: tune the model to quote relevant passages and ignore distractors, and drop
+   the answer-bearing document from some examples so it also memorizes part of the domain (§3).
+   **Emerging.**
 2. **The baseline comes first: no eval, no tuning** `[+]` - a prompt-engineering eval set is the
-   precondition and the only way to know it helped. **Standard.** (OpenAI model-optimization
+   precondition and the only way to know it helped. Training data has its own bar: production-like
+   inputs including retrieved context, agreed targets, inference format; a final scoring set no
+   trainer or optimizer sees (OpenAI best-practices and accuracy guides). **Standard.** (OpenAI model-optimization
    loop: evals, prompt, fine-tune, evals. Pointer to 4.2.)
 3. **Fine-tuning does not reliably add knowledge** `[+]` - new facts are learned slowly and then
-   raise hallucination; retrieval beat unsupervised fine-tuning for seen and new facts.
+   raise hallucination; unsupervised fine-tuning helped somewhat, retrieval beat it for seen and
+   new facts, and the authors suggest many phrasings of each fact may help. Retrieval-first is a
+   recommendation, not a claim that training cannot acquire knowledge.
    **Established** (finding), one-study caveat each. (Gekhman et al., arXiv:2405.05904; Ovadia
    et al., arXiv:2312.05934.)
 4. **What training is good for, and the methods** `[+]` - consistent format, tone and task
@@ -53,27 +63,30 @@ Ranked. `[+]` = no existing text (stub only). Eight items.
    (arXiv:2305.11206) shows how little data style needs. **Established** (SFT); **Emerging**
    (RFT, RLVR, grader design).
 5. **Prompting has more room than folklore says: context economy** `[+]` - baking long
-   instructions and examples into weights frees the window and avoids paying for those tokens on
-   every call, but prompt caching and many-shot in-context learning push break-even back toward
+   instructions and examples into weights allows shorter prompts (OpenAI: token savings at scale,
+   can lower latency), so compare at matched quality including caching, serving, data, training
+   and migrations, but prompt caching and many-shot in-context learning push break-even back toward
    prompting. Many-shot ICL (Agarwal et al., arXiv:2404.11018, NeurIPS 2024) performs comparably
    to fine-tuning on some tasks, at linear inference cost per example. Mosbach et al.
    (arXiv:2305.16938, Findings of ACL 2023) found fine-tuning generalizes about as well as
    few-shot ICL at matched scale, with large variance; use it for that, not for long context.
    Automated prompt optimization is one rung here (DSPy, arXiv:2310.03714); mechanics in 9.7.
    **Contested** (parity claims); the rung is **Standard** for manual eval-driven prompting,
-   **Emerging** for optimizers (DSPy and GEPA, arXiv:2507.19457, come from one lab; no independent
-   production evidence read).
+   **Emerging** for optimizers (DSPy and GEPA, arXiv:2507.19457, share many authors and report
+   their own margins; the 9.7 stub projects "Established offline", a clash left to the author).
 6. **Small tuned model versus frontier model, and distillation** `[+]` - a tuned small model can
    match a frontier model on a narrow task; claims are task-, date- and vendor-dependent. LoRA Land
    (arXiv:2405.00732) compared 310 LoRA models to base models and GPT-4, by a vendor with a stake
-   and a 2024 baseline; Li et al. (arXiv:2305.05862) is the skeptical counterweight (a general
-   model against domain-tuned BloombergGPT). Distillation needs curated teacher data, and vendor
+   and a 2024 baseline; Li et al. (arXiv:2305.05862) compared general models with domain-pretrained BloombergGPT,
+   a different regime (continued pretraining is out of scope), so it was dropped from the
+   chapter. Output distillation needs curated teacher data (DeepSeek-R1 §§2.3.3, 2.4: filtered
+   samples, SFT into Qwen and Llama models), and vendor
    terms may restrict using teacher outputs to train competing models. **Contested.**
 7. **Training can break what you did not test** `[+]` - benign fine-tuning degrades safety
    alignment (Qi et al., arXiv:2310.03693; **Established**); narrow fine-tuning can produce broad
    misalignment (Betley et al., arXiv:2502.17424; **Emerging**, one recent paper). Pointer to 4.4.
-8. **The total cost of owning a tuned model** `[+]` - data curation, eval upkeep, retraining on
-   every base-model change, and retirement. Bedrock's lifecycle page: once a model enters Legacy,
+8. **The total cost of owning a tuned model** `[+]` - data curation, eval upkeep, retraining when
+   you migrate to a new base, and, for hosted tunes, retirement. Bedrock's lifecycle page: once a model enters Legacy,
    no new fine-tuning jobs, existing customizations continue until EOL, and migration is not
    automatic. OpenAI's model-optimization page says it is winding down its fine-tuning platform,
    closed to new users. The lifecycle principle is **Standard**; the vendor retreat is volatile.
@@ -102,14 +115,16 @@ Ranked. `[+]` = no existing text (stub only). Eight items.
 - **Contested:** LoRA parity with full fine-tuning; "tuned small model beats frontier"; tuning
   versus many-shot prompting parity.
 
-Chapter verdict: **Established** for the decision ladder; the hosted-product facts, RFT and
+Chapter verdict: **Established** for eval-driven, prompt-first practice; the exact ladder order
+is the chapter's default, untested in the sources cited; the hosted-product facts, RFT and
 optimizers are Emerging or volatile, so carry a Last reviewed line.
 
 ## Aliases (*Also called:*)
 
-"Prompt, RAG, fine-tune" ladder (OpenAI); model optimization (OpenAI); RAG vs. fine-tuning;
-post-training; model adaptation; customization (Bedrock); "Learning and Adaptation" is Gulli's
-2025 chapter title, to be checked against that book before use. Alias wording needs author
+Candidate aliases: "prompt, RAG, fine-tune" ladder (OpenAI); model optimization (OpenAI); RAG
+vs. fine-tuning. Related search terms, broader than this decision and not aliases: post-training;
+model adaptation; customization (Bedrock). Gulli sweep: not done for either book ("Learning and
+Adaptation", the 2025 chapter title, is unchecked). No alias line ships; wording needs author
 sign-off.
 
 ## Reader-verifiable anchors
@@ -134,8 +149,9 @@ None found as postmortems. Closest evidence is research on failure (arXiv:2310.0
 ## Carrier
 
 Listing Studio. Anchor: step 3 *categorize* (taxonomy placement) and step 8 *brand-voice polish*
-(consistent labels and voice, high volume, cheap model wanted). Counter-case: stale compliance
-rules and supplier facts are knowledge, so retrieval. The Merchant helpdesk or Category scout is
+(consistent labels and voice, high volume, cheap model wanted). Counter-case: compliance rules
+(the compliance reviewer in step 5 *content blocks*; there is no separate compliance step) are
+knowledge that changes, so retrieval. The Merchant helpdesk or Category scout is
 reached for only if a second case is needed. Numbers must come from measured runs, otherwise stay
 qualitative.
 
@@ -251,3 +267,19 @@ Second engine (draft review):
 43. Distillation uncited - softened with 24.
 44. Aliases unresolved - left for the author; no alias line added.
 45. Carrier conflates supplier facts with rules - fixed with 15.
+
+## Second-engine review (post-draft)
+
+1. Knowledge prohibition exceeds the evidence; RAFT misdescribed (blocker) - accepted: RAFT §3 confirmed (no golden document in a 1-P fraction, "compelling the model to memorize"); Ovadia confirmed (some gain from unsupervised fine-tuning, fact variations suggested). Chapter RAFT sentence, Ovadia sentence, diagram label ("retrieve before training"), alt text and conclusion now say retrieve first; map thesis replaced with the reviewer's diagnosis-based wording, extended with the migration clause.
+2. Training-data prerequisite missing - accepted: one-sentence data bar (representative inputs including retrieved context, agreed targets, inference format) cited to OpenAI's best-practices and accuracy guides, both opened; the final scoring set is now protected from prompt optimizers too. Dataset mechanics stay in 4.2.
+3. No economic acceptance rule - accepted: "every call stops paying" replaced with the guide's own wording (shorter prompts, token savings at scale, can lower latency); one sentence states the matched-quality comparison; accounting left to 8.4.
+4. Ladder contradicts the accuracy guide and 1.5 - accepted-modified: the eval is stated as the common prerequisite, the context rung is defined as supplied context (the facts missing from the window), the instruction-file example is relabelled as the prompt rung, the guide's non-linear warning and its retrieval-lowered-accuracy example are cited, and the diagram's cost axis now reads "the usual order, not a rule". The diagram was not re-cut into optional diagnosis-selected branches; that is a redraw beyond this pass.
+5. Carrier invents a compliance step - accepted: carrier bible checked (nine steps, no compliance step; compliance reviewer persona in step 5). Reattached to the compliance reviewer in *content blocks*, chapter and map Carrier section. The Stage 5 log entry 15 stands as history; this entry corrects it.
+6. Ladder maturity unsupported; optimizer label clashes with 9.7 - accepted-modified: Established now rests on eval-driven, prompt-first practice, and the exact order is stated as the chapter's default, untested; the unsupported "most of the published evidence" clause is replaced by "the margins in both papers are the authors' own". Optimizers stay Emerging; the 9.7 file is a stub with a projected line, so the clash goes to the author. Promptbreeder not added (not opened).
+7. Retirement qualification lost - accepted: retraining is now conditional on moving to a new base, and the conclusion splits hosted deadlines from chosen open-weight upgrades; map thesis and Must-cover 8 match.
+8. Distillation uncited - accepted: scoped to output distillation and cited to DeepSeek-R1 §§2.3.3 and 2.4, opened and confirmed (filtered correct, readable samples; SFT into Qwen and Llama models).
+9. PEFT too narrow - accepted: defined by the small fraction of trainable parameters, the reviewer's own fix; LoRA keeps its added matrices.
+10. Aliases unresolved - accepted-modified: map now separates candidate aliases from broader related terms and marks the Gulli sweep as not done for either book. No alias line in the chapter, per Stage 1.6 ruling 5.
+11. BloombergGPT crosses the scope boundary - accepted: sentence and its footnote dropped from the chapter; map item 6 relabels it domain-pretrained and records the drop.
+
+Companion code: none (code-free chapter), so no code spec.

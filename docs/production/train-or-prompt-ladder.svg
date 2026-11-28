@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 640" width="800" height="640" role="img" aria-labelledby="ttl desc">
 <title id="ttl">Train or prompt: diagnose the gap, then climb the ladder only as far as the eval says</title>
-<desc id="desc">A decision ladder. A failing behavior enters a diagnosis box that sorts it into a knowledge gap, a behavior gap or a cost gap. Knowledge gaps go sideways to retrieval, where the facts stay in documents, and a barred line shows they never reach training. Behavior gaps climb a ladder of rectangles, cheapest first: write the eval, then prompt, then context, then prompt optimization, and reach training only at the top. Between rungs the eval is re-run, and you climb only when it has plateaued; at every rung, an eval that passes means stop. Cost gaps go to a smaller model, which may be a tuned one, drawn as a dashed link to the training rung. Every box is a rectangle, because your team and your code make each call.</desc>
+<desc id="desc">A decision ladder. A diagnosis box sorts a failure into a knowledge, behavior or cost gap. Knowledge gaps go sideways to retrieval, and a barred line says retrieve before training. Behavior gaps climb a ladder in its usual order: write the eval, then prompt, then any missing context, then prompt optimization, and reach training only at the top. The eval is re-run between rungs, and a pass at any rung means stop. Cost gaps go to a smaller model, which may be a tuned one, drawn as a dashed link to the training rung. Every box is a rectangle, because your team and your code make each call.</desc>
 <style>
   text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   .h1 { font-size: 19px; font-weight: 700; }
@@ -55,7 +55,7 @@
 
 <!-- cost axis -->
 <path class="wire" d="M262,402 L262,96" marker-end="url(#arw)"/>
-<text class="note txt-mute" transform="translate(252,250) rotate(-90)" text-anchor="middle">each rung costs more</text>
+<text class="note txt-mute" transform="translate(252,250) rotate(-90)" text-anchor="middle">the usual order</text>
 
 <!-- ladder rungs, top to bottom -->
 <rect class="top-box" x="290" y="86" width="220" height="50" rx="4"/>
@@ -68,7 +68,7 @@
 
 <rect class="code-box" x="290" y="230" width="220" height="50" rx="4"/>
 <text class="card-t txt" x="400" y="252" text-anchor="middle">Context</text>
-<text class="sub txt-mute" x="400" y="270" text-anchor="middle">the missing facts into the window</text>
+<text class="sub txt-mute" x="400" y="270" text-anchor="middle">missing evidence, if any</text>
 
 <rect class="code-box" x="290" y="302" width="220" height="50" rx="4"/>
 <text class="card-t txt" x="400" y="324" text-anchor="middle">Prompt</text>
@@ -116,7 +116,7 @@
 <text class="sub txt-mute" x="40" y="525">facts stay in documents</text>
 <path class="ghost" d="M115,466 L115,128"/>
 <line class="bar" x1="95" y1="124" x2="135" y2="124"/>
-<text class="note txt-bar" x="115" y="110" text-anchor="middle">never reaches training</text>
+<text class="note txt-bar" x="115" y="110" text-anchor="middle">retrieve before training</text>
 
 <!-- cost branch -->
 <path class="wire" d="M530,501 L590,501" marker-end="url(#arw)"/>
