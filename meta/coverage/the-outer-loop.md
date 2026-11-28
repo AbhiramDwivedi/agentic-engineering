@@ -430,7 +430,7 @@ arXiv:2607.01641 (2026).[^ial] Security: OWASP Top 10 for LLM Applications, LLM0
 Agency.[^owasp-llm06] Practitioner: METR, "Recent Frontier Models Are Reward Hacking"
 (2025-06-05).[^metr-outer] Jason Wei, "Asymmetry of verification and verifier's rule"
 (July 2025).[^wei-verifier] vectara/awesome-agent-failures, "Replit AI Database Deletion Incident -
-July 2025."[^replit] Competitor read (a public draft, cited directly): Gulli & Nawalgaria, *Building AI Agents* (2026 public draft), ch.
+July 2025."[^replit] Book (a public draft, cited directly): Gulli & Nawalgaria, *Building AI Agents* (2026 public draft), ch.
 20.[^gulli2-ch20] Internal: this reference's own [1.2](../foundations/who-decides.md) and [3.4
 Evaluator-Optimizer](evaluator-optimizer.md)'s shipped prose.
 
@@ -472,7 +472,7 @@ Evaluator-Optimizer](evaluator-optimizer.md)'s shipped prose.
 - **Incidents — ran, and came back with two precisely-labeled hits and one honest gap**, stated
   plainly above.
 
-## Second-reviewer pass (Codex, 2026-09-05)
+## Second-reviewer pass (2026-09-05)
 
 1. **ACCEPTED.** Verified GenProg (Weimer et al., ICSE 2009) and the overfitting paper (Smith,
    Barr, Le Goues & Brun, ESEC/FSE 2015) directly; item 5 rebuilt around the incomplete-oracle
@@ -557,7 +557,7 @@ Evaluator-Optimizer](evaluator-optimizer.md)'s shipped prose.
 3. **1.2's stale "four tells" list**, now a debt shared by 2.5, 3.6 and 3.7.
    - *Default shipped:* **1.2 is not edited.** Flagged for the queued litmus-page revision.
 
-## Second-engine review (post-draft, agy)
+## Second-engine review (post-draft)
 
 A second engine reviewed the drafted chapter, this map and the companion code. Each finding was
 checked against its primary source or by running the code before a disposition was logged.
