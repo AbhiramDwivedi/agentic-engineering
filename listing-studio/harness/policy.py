@@ -14,9 +14,15 @@ class Rule:
 
 
 def decide(rules: list[Rule], tool: str, args: dict) -> tuple[str, str]:
-    """First matching rule wins. No match means deny, never allow."""
+    """First matching rule wins. No match, or a test that raises, means deny."""
     for rule in rules:
-        if rule.tool in (tool, "*") and rule.when(args):
+        if rule.tool not in (tool, "*"):
+            continue
+        try:
+            matched = rule.when(args)
+        except Exception as exc:                          # fail closed
+            return "deny", f"rule check for {tool} failed: {exc!r}"
+        if matched:
             return rule.verdict, f"rule: {rule.verdict} {rule.tool}"
     return "deny", f"no rule allows {tool}; default is deny"
 

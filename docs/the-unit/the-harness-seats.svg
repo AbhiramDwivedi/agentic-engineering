@@ -80,7 +80,7 @@
 
 <rect class="data-box" x="36" y="104" width="172" height="70" rx="3"/>
 <text class="card-t txt" x="48" y="124">System prompt</text>
-<text class="sub txt-mute" x="48" y="143">drafts only, never publish,</text>
+<text class="sub txt-mute" x="48" y="143">draft only, never publish,</text>
 <text class="sub txt-mute" x="48" y="160">flag odd prices</text>
 
 <rect class="data-box" x="220" y="104" width="172" height="70" rx="3"/>
@@ -95,7 +95,7 @@
 
 <rect class="data-box" x="588" y="104" width="172" height="70" rx="3"/>
 <text class="card-t txt" x="600" y="124">Pinned rule</text>
-<text class="sub txt-mute" x="600" y="143">"drafts only" is kept</text>
+<text class="sub txt-mute" x="600" y="143">"draft only" is kept</text>
 <text class="sub txt-mute" x="600" y="160">when history compacts</text>
 
 <path class="wire" d="M90,186 L90,232" marker-end="url(#arw)"/>
@@ -161,23 +161,25 @@
 <path class="wire-bad" d="M242,344 L242,380" marker-end="url(#arw-bad)"/>
 <path class="wire-bad" d="M360,344 L360,380" marker-end="url(#arw-bad)"/>
 <path class="wire-bad" d="M478,344 L478,380" marker-end="url(#arw-bad)"/>
-<path class="wire-ok" d="M714,344 L714,380" marker-end="url(#arw-ok)"/>
+<path class="wire-ok" d="M700,344 L700,380" marker-end="url(#arw-ok)"/>
+<path class="wire-bad" d="M728,344 L728,380" marker-end="url(#arw-bad)"/>
 
 <rect class="data-box" x="192" y="384" width="572" height="68" rx="3"/>
 <text class="mono-s txt-bad" x="242" y="406" text-anchor="middle">no such tool</text>
 <text class="mono-s txt-bad" x="242" y="422" text-anchor="middle">'publish'</text>
 <text class="mono-s txt-bad" x="360" y="406" text-anchor="middle">rule: deny</text>
 <text class="mono-s txt-bad" x="360" y="422" text-anchor="middle">write_draft</text>
-<text class="mono-s txt-bad" x="478" y="406" text-anchor="middle">hook: deny</text>
-<text class="mono-s txt-ok" x="714" y="406" text-anchor="middle">ok: draft</text>
-<text class="mono-s txt-ok" x="714" y="422" text-anchor="middle">written</text>
+<text class="mono-s txt-bad" x="478" y="406" text-anchor="middle">a hook's deny</text>
+<text class="mono-s txt-bad" x="478" y="422" text-anchor="middle">reason</text>
+<text class="mono-s txt-ok" x="714" y="406" text-anchor="middle">draft saved;</text>
+<text class="mono-s txt-bad" x="714" y="422" text-anchor="middle">bad: flagged</text>
 <text class="sub txt-mute" x="204" y="443">Each outcome returns as a tool result. A refusal is an error the model can read.</text>
 
 <!-- Limits and the way back to the model -->
 <path class="wire" d="M300,452 L300,470" marker-end="url(#arw)"/>
 <rect class="code-box" x="192" y="472" width="300" height="52" rx="2"/>
-<text class="card-t txt" x="208" y="493">Limits, checked before each model call</text>
-<text class="sub txt-mute" x="208" y="512">step cap, spend cap: 400 cents in this run</text>
+<text class="card-t txt" x="208" y="493">Limits and compaction, before each call</text>
+<text class="sub txt-mute" x="208" y="512">400-cent spend cap; compacts past 12 messages</text>
 
 <path class="wire-bad" d="M492,498 L536,498" marker-end="url(#arw-bad)"/>
 <rect class="code-box" x="540" y="472" width="224" height="52" rx="2"/>

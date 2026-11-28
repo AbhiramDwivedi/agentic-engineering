@@ -50,20 +50,26 @@ def run(model, tools, rules, messages, limits, *, pre=(), post=(), on_stop=None,
         for call in turn.calls:
             if call.name not in tools:                    # absent, not denied
                 out, outcome = f"error: no such tool {call.name!r}", "absent"
+                reason = "not in session"
             else:
                 verdict, reason = combine(decide(rules, call.name, call.args),
                                           list(pre), call.name, call.args)
                 if verdict == "ask" and approve(call.name, call.args):
                     verdict = "allow"
                 if verdict == "allow":
-                    out, outcome = tools[call.name](**call.args), "allow"
-                    if (bad := post_tool(list(post), call.name, out)):
-                        out, outcome = f"error: {bad}", "post_blocked"
+                    try:
+                        out, outcome = tools[call.name](**call.args), "allow"
+                    except Exception as exc:              # a tool failure is a result
+                        reason = repr(exc)
+                        out, outcome = f"error: tool {call.name} failed: {exc!r}", "tool_error"
+                    else:
+                        if (bad := post_tool(list(post), call.name, out)):
+                            out, outcome, reason = f"error: {bad}", "post_blocked", bad
                 else:
                     out, outcome = f"error: {reason}", verdict   # denial is a result
-            trace.record(steps, "tool", call.name, outcome)
+            trace.record(steps, "tool", call.name, outcome, reason)
             messages.append({"role": "tool", "content": str(out),
-                             "is_error": str(out).startswith("error:")})
+                             "is_error": outcome != "allow"})
         if not turn.calls:                                # model says it is done
             note = on_stop(messages) if on_stop else None
             if not note:

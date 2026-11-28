@@ -150,6 +150,44 @@ def test_trace_has_one_event_per_decision():
     assert len(tool_events) == 8
 
 
+def test_raising_rule_test_fails_closed():
+    args = {"supplier_sku": "X", "title": "T"}          # no price_cents: ask rule raises
+    verdict, reason = decide(scenario.RULES, "write_draft", args)
+    assert verdict == "deny" and "KeyError" in reason
+    model = scenario.ScriptedModel([Turn(calls=[Call("write_draft", args)])])
+    res = run(model, scenario.ALL_TOOLS, scenario.RULES,
+              [{"role": "user", "content": "go"}], Limits())
+    assert res.trace.events[0]["outcome"] == "deny"
+    assert res.messages[2]["content"].startswith("error:")
+
+
+def test_raising_tool_is_a_result_and_run_continues():
+    def boom():
+        raise ValueError("bad")
+    model = scenario.ScriptedModel([Turn(calls=[Call("t", {})]), Turn(text="done")])
+    res = run(model, {"t": boom}, [Rule("allow", "t")],
+              [{"role": "user", "content": "go"}], Limits())
+    tool_events = [e for e in res.trace.events if e["kind"] == "tool"]
+    assert [e["outcome"] for e in tool_events] == ["tool_error"]
+    tool_msgs = [m for m in res.messages if m["role"] == "tool"]
+    assert tool_msgs[0]["is_error"] is True
+    assert res.stop_reason == "done"
+
+
+def test_is_error_follows_outcome_not_text():
+    model = scenario.ScriptedModel([Turn(calls=[Call("t", {})]), Turn(text="done")])
+    res = run(model, {"t": lambda: "error: not really"}, [Rule("allow", "t")],
+              [{"role": "user", "content": "go"}], Limits())
+    assert [m for m in res.messages if m["role"] == "tool"][0]["is_error"] is False
+
+
+def test_every_tool_event_has_a_reason():
+    _reset()
+    res = scenario.run_ingest()
+    tool_events = [e for e in res.trace.events if e["kind"] == "tool"]
+    assert tool_events and all(e["reason"] for e in tool_events)
+
+
 def test_illustrations_are_valid_python():
     for name in ("harness_langgraph.py", "harness_openai_agents.py",
                  "harness_claude_agent_sdk.py"):
