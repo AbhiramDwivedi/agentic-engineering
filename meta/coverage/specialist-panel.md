@@ -510,7 +510,7 @@ diagram).[^carrier-bible][^homepage-map]
 - **Incidents — ran, and came back thin**, as stated plainly in the Incidents section above rather
   than papered over with an approximate citation.
 
-## Second-reviewer pass (Codex, 2026-09-05)
+## Second-reviewer pass (2026-09-05)
 
 An independent review of this map's prior draft raised 13 findings. Each was checked against
 primary sources before being folded in; none was applied on the reviewer's say-so alone.
@@ -752,7 +752,7 @@ contents; full chapter text not independently read or verified this sweep.
 Planning, and Multi-Agent Collaboration. First of the series: "Agentic Design Patterns Part 1"
 (The Batch, 2024-03-20). <https://www.deeplearning.ai/the-batch/how-agents-can-improve-llm-performance/>
 
-## Second-engine review (post-draft, agy)
+## Second-engine review (post-draft)
 
 An independent second engine reviewed the drafted chapter, its map, and the companion code. Each
 finding was checked against the primary source or the code and tests before it was folded in.
