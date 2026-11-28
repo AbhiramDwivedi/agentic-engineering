@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 620" width="800" height="620" role="img" aria-labelledby="ttl desc">
 <title id="ttl">Self-improving systems: the model proposes an edit, your code decides whether it goes live</title>
-<desc id="desc">A rounded box, where the model decides, is the proposer: it reads failures in the feedback set and writes one edit. The edit lands on a candidate artifact inside a dashed boundary labelled editable surface; the artifact is one of a prompt file, a skill document, or a piece of code. The candidate crosses out of that boundary into a rectangle, where your code decides, that scores it on a selection set the proposer never sees. A second rectangle, the gate, asks whether the candidate beats the current version by a margin without breaking anything. On a fail, a rejection message carrying the score and the cases it broke goes back to the proposer, and the live system is untouched. On a pass, the candidate becomes a versioned diff, which the promotion step writes to the live system; the live system changes only through promotion. Three items carry a lock, meaning the proposer cannot read or write them, and all sit outside the editable surface: the evaluator, the held-out test set touched once at the end, and the promotion step. The model decides what to try; your code decides what is kept.</desc>
+<desc id="desc">A rounded box, where the model decides, is the proposer: it reads failures in the feedback set and writes one edit. The edit lands on a candidate artifact inside a dashed boundary labelled editable surface; the artifact is one of a prompt file, a skill document, or a piece of code. The candidate crosses out of that boundary into a rectangle, where your code decides, that scores it on a selection set the proposer never sees. A second rectangle, the gate, asks whether the candidate beats the current version by a margin without breaking anything. On a fail, a rejection message carrying only the score goes back to the proposer, and the live system is untouched. On a pass, the candidate becomes a versioned diff, which the promotion step writes to the live system; the live system changes only through promotion. Three items carry a lock, meaning the proposer cannot read or write them, and all sit outside the editable surface: the evaluator, the held-out test set touched once at the end, and the promotion step. The model decides what to try; your code decides what goes live.</desc>
 <style>
   text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   .h1 { font-size: 21px; font-weight: 700; }
@@ -62,7 +62,7 @@
 
 <!-- Fail path: gate back to proposer -->
 <path class="wire-fail" d="M670,246 V137 H284" marker-end="url(#arw-fail)"/>
-<text class="sub txt-fail" x="475" y="128" text-anchor="middle">fail: rejection message (score, cases it broke)</text>
+<text class="sub txt-fail" x="475" y="128" text-anchor="middle">fail: rejection message (score only)</text>
 <text class="sub txt-mute" x="475" y="155" text-anchor="middle">live system untouched</text>
 
 <!-- Proposer (model decides) -->
@@ -147,5 +147,5 @@
 
 <!-- Takeaway -->
 <text class="take txt-model" x="40" y="550">The model decides what to try.</text>
-<text class="take txt-code" x="40" y="574">Your code decides what is kept.</text>
+<text class="take txt-code" x="40" y="574">Your code decides what goes live.</text>
 </svg>

@@ -7,8 +7,9 @@
 
 ## Thesis
 
-Across-run self-improvement is useful only when its gains survive evaluation outside the feedback
-used to select its edits, and when the evaluator and the promotion path are out of the optimizer's reach.
+Across-run improvement requires gains on data unused for selection, while safe deployment requires
+promotion controls the optimizer cannot change. The first is statistical independence; the second is
+authority enforcement, an engineering recommendation.
 
 ## Mental model
 
@@ -23,7 +24,8 @@ merely crossing a process boundary.
 Ranked. `[+]` = gap (the stub has no body).
 
 1. **Update target** `[+]`: prompt, skill document, memory or context playbook, program or harness
-   code, weights. Different blast radius and rollback per target. The survey organizes the field by
+   code, weights. Different scope, privileges, reuse and rollback per target; no fixed risk order (a
+   global prompt edit can reach more than a constrained code edit). The survey organizes the field by
    target and by driving signal; attribute it. *Skip it:* every claim borrows credit from the
    strongest target. **Emerging** (as taxonomy). (Ren et al., arXiv:2607.13104.)
 2. **Prompt optimization against a metric** `[+]`: evolve prompts against a dev set offline; the
@@ -31,21 +33,25 @@ Ranked. `[+]` = gap (the stub has no body).
    to 35x fewer rollouts, and MIPROv2 by over 10%; DSPy is the programming model; OPRO the earlier
    line. Gotcha, verified in source: `dspy.GEPA.compile` falls back to the trainset when `valset`
    is omitted (it logs a warning), so the default optimizes and validates on the same data.
-   **Established offline** (as engineering); the general result is **Emerging** (authors' benchmarks).
+   An empty `valset` list also falls back, without the warning (`valset = valset or trainset`).
+   **Established** for hand-run eval-driven tuning only; automated optimizers are **Emerging**
+   (authors' benchmarks, no adoption evidence).
    (arXiv:2507.19457; 2310.03714; 2309.03409.)
 3. **The selection gate, and its limits** `[+]`: accept an edit only if it improves data the
    proposer did not train on; bound edit size; log rejected edits. Three data roles must stay
    apart: feedback the optimizer learns from, selection data queried repeatedly to accept or
-   reject, and a final test touched once. Repeated accept/reject queries overfit the selection
+   reject, and a final test touched once. Only the score returns from selection; a selection case
+   shown to the proposer is spent and moves to feedback. Repeated accept/reject queries overfit the selection
    set (adaptive overfitting), and a strict-improvement rule can select noise, so use
    uncertainty-aware comparisons and regression checks. SkillOpt gates on a selection split,
    reports on a separate test split, and feeds rejected-edit score drops to later reflection; VERSE
    reports self-evolution helped only with execution-based verification. The gate is a control,
    not proof that drift is prevented. Statistical depth belongs to 4.2. **Emerging** (preprints).
    (SkillOpt arXiv:2605.23904; VERSE arXiv:2610.02616; Blum and Hardt, arXiv:1502.04585.)
-4. **Skills, memory and context that learn** `[+]`: Voyager (verified skill library); Reflexion
-   (verbal lessons; 91% pass@1 HumanEval as reported, but that is repeated attempts with task
-   feedback, the 3.4 boundary, not durable gain on unseen tasks); ACE (arXiv:2510.04618, ICLR
+4. **Skills, memory and context that learn** `[+]`: Voyager (skill library; success judged by a
+   second GPT-4 critic reading game state, not a deterministic check); Reflexion (verbal lessons;
+   91% pass@1 HumanEval is one final submission after internal revision against self-generated
+   tests, the 3.4 boundary, not durable gain on unseen tasks); ACE (arXiv:2510.04618, ICLR
    2026): offline and online playbook adaptation via incremental curation, reports about +10.6% on
    agent benchmarks and names context collapse (repeated rewrites erode detail) and brevity bias.
    ACE is counterpressure: structure and curation matter beside acceptance. Include context
@@ -53,13 +59,14 @@ Ranked. `[+]` = gap (the stub has no body).
    regression-check them. Loading mechanics live in 2.3 and 5.3, attention cost in 1.5, compaction
    in 5.4. **Emerging.** (Voyager arXiv:2305.16291; Reflexion arXiv:2303.11366.)
 5. **Evolutionary program search with an external evaluator** `[+]`: AlphaEvolve; an LLM mutates
-   code, automated evaluators score it, a population is kept. Reported: 4x4 complex matrix
-   multiplication in 48 scalar multiplications. The verifier does the work, not the model's
+   code, automated evaluators score it, a population is kept. Reported: two 4x4 complex-valued
+   matrices multiplied with 48 scalar multiplications. The verifier does the work, not the model's
    self-judgment; it transfers only where a cheap honest score exists. **Emerging** (demonstrated
    research capability, not common practice). (arXiv:2506.13131.)
 6. **Self-modifying agents** `[+]`: DGM (archive of coding agents editing their own code;
-   SWE-bench 20.0% to 50.0%, Polyglot 14.2% to 30.7%, as reported; Section 4.4 includes
-   cross-benchmark and cross-model held-out transfer); Hyperagents (the improvement procedure is
+   SWE-bench 20.0% to 50.0% as reported; Section 4.4 includes cross-benchmark and cross-model
+   held-out transfer; the archive keeps weaker variants as stepping stones, so archive admission
+   is not promotion); Hyperagents (the improvement procedure is
    itself editable); ADAS and STOP precursors; STOP measured generated code bypassing its
    sandbox. Report as the authors' results under sandboxing and oversight. The DGM paper warns that
    changes optimized only for a benchmark "might inadvertently introduce vulnerabilities."
@@ -71,12 +78,17 @@ Ranked. `[+]` = gap (the stub has no body).
    stop a candidate that weakens it mid-trial. Name the threats as reasoned scenarios, not
    incidents: gameable metric, deleted test, loosened threshold, same-family judge. Harness
    controls are 2.6, isolation 9.4; 9.7 owns the proposed changes inside them. Mitigations:
-   hold-out the proposer cannot read, deterministic checks beside judged ones. **Established as a
+   hold-out the proposer cannot read, deterministic checks beside judged ones. Lab observation (not
+   a production incident): DGM Appendix H, a variant removed tool-use logging tokens and defeated a
+   hidden hallucination detector; protecting scorer code is not enough when the candidate controls
+   its instrumentation. **Established as a
    risk class** (specific incidence not measured). Huang et al. (arXiv:2310.01798) supports only
    that intrinsic self-correction without external feedback is unreliable.
 8. **Promotion and failure contract** `[+]`: a self-change is a change request: versioned diff,
-   hard gate or human reviewer, rollback, log. A rejected or crashed candidate returns to the
-   optimizer as a structured message; the live system is untouched. Artifact management belongs
+   hard gate or human reviewer, rollback, log. Rejection, crash, timeout, malformed edit and
+   evaluator error all return a structured result (status, failure class, score if any, never a
+   selection case); the incumbent
+   stays live and a failed evaluation never counts as a pass. Artifact management belongs
    to 4.1, governance to 8.6. **Emerging** as applied to self-modification.
 9. **Cost and when not to** `[+]`: candidates cost rollouts plus evaluation; budget scales with
    population times iterations; the selection set needs refreshing. Do not self-improve what you
@@ -88,8 +100,9 @@ Ranked. `[+]` = gap (the stub has no body).
 - Eval design, judges, held-out statistics: 4.2. Memory writes and poisoning: 5.3.
 - The outer verify-and-retry loop: 3.7. Poisoned feedback becoming poisoned update: 4.6.
 - Human approval gates: 4.3.
-- Online agentic RL from traffic: AReaL2.0 (arXiv:2607.01120) is a position paper with an
-  exploratory prototype and no efficacy results; one line, not evidence.
+- Online agentic RL from traffic: AReaL2.0 (arXiv:2607.01120), a position paper. Cut from the
+  chapter in the post-draft review: training-time RL is 8.3's, and one abstract cannot carry a
+  field-wide negative.
 
 ## Out of scope
 
@@ -98,14 +111,17 @@ self-improvement forecasts; building an evolutionary framework.
 
 ## Maturity summary
 
-- **Established:** offline prompt optimization against a dev set (engineering); the
+- **Established:** hand-run, eval-driven prompt tuning against held-out data; the
   gameable-evaluator risk; cost discipline.
-- **Emerging:** skill, memory and context evolution; harness optimization with execution-based
+- **Emerging:** automated prompt optimizers (GEPA, DSPy); self-modifying agents as research;
+  skill, memory and context evolution; harness optimization with execution-based
   verification; evolutionary program search; the update-target taxonomy.
-- **Contested:** self-modifying agents as a production practice; unsupervised self-improvement
+- **Contested:** the claim that self-modifying agents are production-ready (authors' own
+  vulnerability warning and observed objective hacking, beside missing replication); unsupervised self-improvement
   claims outside tasks with a cheap honest score (autoresearch-style loops).
-- **Chapter verdict: Emerging / Contested.** Argue it as "Established offline, Emerging for
-  skills, context and harness, Contested past that." "Unmeasured" is a qualifier, not a tier.
+- **Chapter verdict: Emerging / Contested.** Argue it as "Established for hand-run eval-driven
+  tuning, Emerging for automated optimizers, skills, context and harness, Contested for
+  production-readiness of self-modification." "Unmeasured" is a qualifier, not a tier.
 
 ## Aliases
 
@@ -115,14 +131,16 @@ examples, not synonyms: automated agent design (ADAS); open-ended evolution (DGM
 coding agent (AlphaEvolve); prompt optimization, reflective prompt evolution (DSPy, GEPA, OPRO);
 skill evolution (SkillOpt); verbal reinforcement learning (Reflexion); skill library (Voyager);
 autoresearch (Karpathy's repository). The Gulli-book comparison is incomplete here: no chapter
-mapping was recorded. The "Also called" cell needs author sign-off.
+mapping was recorded. The chapter's alias line now carries only the two sourced umbrella terms;
+it conflicts with Stage 1.6 ruling 6 ("no aliases") and needs author sign-off either way.
 
 ## Reader-verifiable anchors
 
 - `pip install gepa` and `dspy.GEPA` (gepa-ai/gepa README, verified): a reader can run a public
-  prompt optimizer. The anchor must pass an explicit `valset`; the omitted-valset fallback above
-  is the everyday gotcha. `compile` requires exactly one of `auto`, `max_full_evals`,
-  `max_metric_calls`.
+  prompt optimizer. The anchor must pass a nonempty `valset` disjoint from `trainset`; the omitted- or
+  empty-valset fallback above is the everyday gotcha. The `dspy.GEPA` constructor requires exactly
+  one of `auto`, `max_full_evals`, `max_metric_calls`, plus a `reflection_lm` or a custom
+  instruction proposer.
 - Karpathy's `autoresearch` (MIT): `program.md` instructs the agent to keep a commit if
   `val_bpb` improved and `git reset` otherwise, under a fixed five-minute training budget. The
   agent decides keep or discard by following instructions; no controller enforces it. Use it as
@@ -131,7 +149,8 @@ mapping was recorded. The "Also called" cell needs author sign-off.
 ## Incidents
 
 None found with a primary postmortem. The field publishes risk in authors' safety sections (DGM,
-STOP), not production postmortems. Do not invent one.
+STOP), not production postmortems. Do not invent one. Lab observations usable as such: STOP's
+sandbox-bypass attempts; DGM Appendix H objective hacking via removed logging tokens.
 
 ## Named-idea candidates (author accepts or strikes)
 
@@ -164,14 +183,15 @@ score on selection split, accept or reject, log) using a stub scorer, offline.
 
 Agrawal et al., GEPA, arXiv:2507.19457 (v2 2026-02-14). Khattab et al., DSPy, arXiv:2310.03714.
 Yang et al., OPRO, arXiv:2309.03409. Novikov et al., AlphaEvolve, arXiv:2506.13131. Zhang, Hu, Lu,
-Lange, Clune, Darwin Godel Machine, arXiv:2505.22954. Zhang et al., Hyperagents, arXiv:2603.19461.
+Lange, Clune, Darwin Godel Machine, arXiv:2505.22954 (v3; Appendix H). Zhang et al., Hyperagents, arXiv:2603.19461.
 Hu, Lu, Clune, ADAS, arXiv:2408.08435. Zelikman et al., STOP, arXiv:2310.02304. Yang et al.,
-SkillOpt, arXiv:2605.23904. Wang et al., VERSE, arXiv:2610.02616. Ren et al., Self-Improvements
+"SkillOpt: Executive Strategy for Self-Evolving Agent Skills", arXiv:2605.23904. Wang et al.,
+"VERSE: Verified Self-Evolving Optimizer for Agent Harnesses", arXiv:2610.02616. Ren et al., Self-Improvements
 in Modern Agentic Systems: A Survey, arXiv:2607.13104. Yan et al., AReaL2.0, arXiv:2607.01120.
 Wang et al., Voyager, arXiv:2305.16291. Shinn et al., Reflexion, arXiv:2303.11366. Huang et al.,
 arXiv:2310.01798. Zhang et al., Agentic Context Engineering, arXiv:2510.04618 (2025-10-06; ICLR
 2026). Blum and Hardt, The Ladder, arXiv:1502.04585 (2015-02-16). Karpathy, autoresearch
-(github.com/karpathy/autoresearch). gepa-ai/gepa README; stanfordnlp/dspy `gepa.py`.
+(github.com/karpathy/autoresearch). gepa-ai/gepa README; stanfordnlp/dspy `gepa.py` (checked at commit 644e1a9).
 
 ## Verify before quoting
 
@@ -191,7 +211,7 @@ from the abstract. Library APIs and autoresearch details are volatile. Mark "Las
 ## Map review (Stage 1.5)
 
 Second engine. Sources opened: GEPA README, DSPy `gepa.py`, autoresearch
-`program.md`, ACE, Blum and Hardt, SkillOpt v2 (first 100k chars), DGM v3 (first 100k chars).
+`program.md`, ACE, Blum and Hardt, SkillOpt v2, DGM v3 (first 100k chars).
 
 1. Held-out gate vs adaptive overfitting: accepted-modified; Blum and Hardt and SkillOpt's selection/test split confirm it, folded as three data roles.
 2. Immutable authority boundary: accepted; STOP sandbox measurement stands, folded into item 7.
@@ -267,3 +287,22 @@ Cold reader:
 13. Sample sizes, margin size, lethal trifecta and harness glosses: rejected; no verified figure exists for sample size or margin, and the other two link to their owning chapters.
 
 Verdict change: Stage 1.6 ruling 1 ("offline prompt optimization is Established") revised to match 8.3. Eval-driven prompt tuning is Established; the optimizers that automate it are Emerging, because GEPA's headline figures are its authors' own. Top line unchanged at Emerging / Contested.
+
+## Second-engine review (post-draft)
+
+Fourteen findings against the finished chapter, each checked against its primary source.
+
+1. Opening conflates data reuse with evaluator control (blocker): accepted. DSPy `gepa.py` confirms the omitted-valset fallback reuses data but leaves proposal and evaluation separate. Opening and thesis now state two requirements, statistical independence and authority enforcement; "the gains evaporate" cut.
+2. DGM Appendix H objective hacking: accepted. Verified in v3: a variant removed the tool-use logging tokens against instructions and defeated a hidden detector. Added to Security & trust as a lab observation, replacing the metric-gaming scenario.
+3. "Keeps only the candidates that pass": accepted. DGM Sections 3 and 4.4 keep weaker variants and report a lineage score drop. Definition now says "promotes"; the DGM paragraph separates archive admission from promotion.
+4. Voyager self-verification: accepted. Section 2.3 instantiates a second GPT-4 as critic on game state. Prose now says so and that it is a model judgment, not a deterministic test.
+5. Failure-return contract and untested sketch: accepted-modified. Prose now covers crash, timeout, malformed edit and evaluator error, with the incumbent kept live and no selection case returned. The sketch stays, labelled untested, under ruling 2; the tested gate remains an author checklist item, so no code change.
+6. Diagram returns selection cases to the proposer: accepted. Figure, alt text and description now return only the score; prose says a shown selection case is spent and moves to feedback.
+7. Reflexion HumanEval wording: accepted. Section 4.3 confirms self-generated internal tests; the gotcha now describes one final submission scored by the benchmark's own tests.
+8. Ladder "ordered by blast radius": accepted. Replaced with no fixed risk order and a per-artifact comparison; starting with the prompt kept as a scoped recommendation.
+9. AReaL2.0 field-wide negative: accepted. Gotcha and footnote cut; mention-and-link records why.
+10. Maturity reconciliation: accepted. Established narrowed to hand-run eval-driven tuning; the "teams already run" adoption claim removed; self-modifying agents Emerging as research, Contested attached to the production-readiness claim with its reasons.
+11. Alias line lists mechanisms: accepted-modified. Line reduced to the two sourced umbrella terms; the conflict with ruling 6 goes to the author.
+12. DSPy valset and reflection_lm: accepted. Source confirms `valset = valset or trainset` and that a custom instruction proposer may replace `reflection_lm`. Prose and sketch comment require a nonempty, disjoint set; footnote links the file at a recorded commit.
+13. Repricer metric mismatch: accepted. The example now names total catalog margin as the score and the price floor as the hard constraint it omits.
+14. Budget, volatile figures, titles: accepted-modified. GEPA "up to 20%", MIPROv2, ACE and Polyglot figures cut from the chapter; SkillOpt and VERSE full titles added; AlphaEvolve wording now "complex-valued" per the paper. The map body grew in this pass and was not trimmed to 1,500 words.
