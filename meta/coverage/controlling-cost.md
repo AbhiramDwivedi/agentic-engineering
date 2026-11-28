@@ -1,9 +1,10 @@
 # Coverage map: Controlling Cost (chapter 8.4)
 
-> **Thesis:** Cutting an agent's per-token price rarely cuts its bill, because the bill is set by
-> how many calls the loop makes and how much context each re-sends: take the zero-quality-loss wins
-> first (stable cached prefixes, async tiers, hard loop caps), and judge every lever that trades
-> quality for cost on cost per passed case.
+> **Thesis:** A cheaper model lowers cost per passed case only when its lower rates outweigh the
+> extra calls and failures it causes, because the bill is set by how many calls the loop makes and
+> how much context each re-sends. Caching and batching change the price of the same work and cost
+> no quality, though caching saves money only when the prefix is reused; cascades and run budgets
+> change the work and are judged on cost per passed case, with outcomes measured by an eval.
 >
 > **Budget:** standard pattern, ~2,000-2,800 prose words (code, sources and the map excluded).
 >
@@ -14,11 +15,11 @@
 
 ## The mental model
 
-An agent run re-sends its whole context every turn, so an uncached loop's input cost grows roughly
-with the square of the turn count, plus output, which is priced higher than input and includes
+An agent run re-sends its context every turn, so an uncached append-only loop's input cost grows
+roughly with the square of the turn count, plus output, which is priced higher than input and includes
 hidden reasoning tokens on the vendors that bill them. Cost control is four moves: make the
 repeated prefix cheap (caching), make waiting work cheap (batch), make easy calls cheap (cascade),
-and make the total bounded (budgets in code). The first two lose no quality; the last two do, and
+and cap the total (budgets in code). The first two lose no quality; the last two do, and
 are judged on cost per passed case, never price per token.
 
 ## Must-cover
@@ -42,11 +43,16 @@ are judged on cost per passed case, never price per token.
    TTL expiry between slow turns; failover to another provider starts cold (→ 8.2, 7.1);
    mid-history context editing busts the prefix, so compaction trades against caching (→ 5.4).
    Verify with usage fields (`cache_read_input_tokens`, OpenAI `cached_tokens`) and alarm on hit
-   rate. **Standard** (mechanism; label vendor wire details, numbers rot).
+   rate. Caching saves money only with reuse inside the lifetime (one 2x write plus one read
+   exceeds two plain sends). OpenAI from GPT-6.2 appends top-level `instructions` after `input`
+   and bills them uncached; reusable instructions go in a leading `developer` message.
+   **Standard** (mechanism; label vendor wire details, numbers rot).
 3. **Batch for work that can wait** `[+]`. Anthropic and OpenAI both discount batch 50 percent;
    OpenAI's batch takes only a 24h window, up to 50,000 requests or 200 MB; Anthropic's limits are
    100,000 requests or 256 MB (label each by vendor). Anthropic discounts stack with caching but
-   hits are best-effort, so use the 1-hour TTL. OpenAI also has a synchronous Flex tier (page
+   hits are best-effort, so use the 1-hour TTL. Requests are independent and return unordered
+   (match by `custom_id`); unprocessed requests expire at 24 hours. A multi-step pipeline batches
+   one ready step at a time across products. OpenAI also has a synchronous Flex tier (page
    mentions it only in passing; verify). Fits Listing Studio bulk catalog onboarding, not live
    Merchant helpdesk replies. **Standard** (batch); **Established** (batch plus cache stacking).
 4. **Model cascades and routing for cost** `[+]` (owned here; resolves 8.2's open question and
@@ -72,16 +78,21 @@ are judged on cost per passed case, never price per token.
    contract: a tripped budget returns a structured, non-retryable budget-exceeded result with
    partial work preserved, never a crash or a retry storm (→ 7.1, 7.3). OWASP LLM10 2025
    "Unbounded Consumption", including Denial of Wallet. Loop stop conditions → 2.5, 2.6; per-user
-   identity → 8.5. **Established** (practice); mechanism varies by vendor.
+   identity → 8.5. The companion guard passes the remaining allowance
+   into each step and refuses a step below its reserve. A token counter stands in for money: a dollar
+   budget prices input, output, cache writes, cache reads and per-use server tools separately.
+   **Established** (practice); mechanism varies by vendor.
 6. **Action, plan and semantic caching: the risky tier** `[+]`. Plan caching (Zhang, Wornow,
    Wan, Olukotun, arXiv:2506.14852, NeurIPS 2025): reuse plan templates, abstract reports 50.31
    percent cost and 27.28 percent latency reduction at 96.61 percent of optimal accuracy.
    Semantic caching serves a stored answer for a "similar" query; fixed similarity thresholds give
-   no correctness guarantee (vCache, Schroeder et al., arXiv:2502.03771, ICLR 2026), and
+   no correctness guarantee (vCache, Schroeder et al., arXiv:2502.03771, ICLR 2026), whose own
+   answer, an online-estimated threshold per cached prompt, meets user-set error bounds in its
+   experiments (**Emerging**), and
    CacheAttack (Zhang et al., arXiv:2601.23088, ICML 2026) hijacks responses via key collisions at
    an 86 percent hit rate. Exact-match caches of deterministic tool results are **Established**;
    keys carry tenant and every input that changes the answer. Plan caching **Emerging**; semantic
-   answer caching **Contested**, never across tenants or for state-dependent answers.
+   answer caching on fixed thresholds **Contested**, never across tenants or for state-dependent answers.
 7. **Cheap checks before expensive ones** `[+]`. Pre-screen (rules, regex, small classifier)
    before a model call; dedupe; stop early. One paragraph, arithmetic from the carrier code.
    **Established.**
@@ -109,30 +120,34 @@ research, a ranking of current prices, gateway product comparisons (8.2), billin
   token caps.
 - **Established:** where the money goes and per-step measurement; code-enforced budgets and step
   caps; deterministic-gate cascades; pre-screening; exact-match caching; batch plus cache stacking.
-- **Emerging:** learned or confidence-gated cascades; plan caching.
-- **Contested:** semantic answer caching; advisor/executor as a cost lever; any quoted percentage.
+- **Emerging:** learned or confidence-gated cascades; plan caching; verified semantic caching.
+- **Contested:** semantic answer caching on fixed thresholds; advisor/executor as a cost lever; any quoted percentage.
 - **Chapter verdict (proposed): Established**, with Emerging and Contested sub-verdicts named in
   prose; Last reviewed dated, volatile numbers flagged. *Who decides:* your code (prefix layout,
   batch, budgets, deterministic cascades; learned routers and semantic caches are trained or
-  embedding artifacts inside your code); the model only when escalation is exposed as a tool call
+  embedding artifacts inside your code); the model when it chooses whether to escalate
   (advisor/executor, → 2.1). *Grounding:* research + companion repo (the stub says
   "research + production"; downgrade it, no production claim here).
 
 ## Aliases
 
-*Also called:* prompt caching, context caching, prefix caching; batch API, Flex processing; model
-cascade (FrugalGPT); LLM routing (RouteLLM); query routing (Hybrid LLM); escalation; semantic
-cache; plan caching; denial of wallet (OWASP); token budget; LLM FinOps; resource-aware
-optimization (Gulli, *Agentic Design Patterns*, 2025, ch. 16; not independently opened here;
-Gulli and Nawalgaria 2026 sweep done at drafting). Collision: "routing" here means choosing a
+*Also called:* LLM FinOps; resource-aware optimization (Gulli, *Agentic Design Patterns*, 2025,
+ch. 16; not opened here, so it stays a lead for the author to confirm).
+
+*Synonyms per mechanism:* prompt caching, context caching, prefix caching; model cascade
+(FrugalGPT), LLM routing (RouteLLM), query routing (Hybrid LLM); token budget.
+
+*Related, not synonyms:* batch API and Flex processing (service tiers); escalation; semantic cache
+and plan caching (other caches); denial of wallet (OWASP, an attack).
+Collision: "routing" here means choosing a
 tier by cost, in 3.2 choosing a task path.
 
 ## Reader-verifiable anchors
 
 - Anthropic: the `usage` block shows `cache_read_input_tokens` and `cache_creation_input_tokens`;
-  run one request twice and watch the second read.
+  mark the prefix with `cache_control`, keep it over the minimum length, send the request twice
+  within the lifetime and watch the second read.
 - OpenAI: `usage.input_tokens_details.cached_tokens` on a call over the minimum length.
-- Claude Code `/cost` and `/context` (to cite from its docs before use).
 
 ## Named-idea candidates
 
@@ -150,8 +165,8 @@ lightly built). Numbers come from running the companion code; until measured, wr
 
 New package `listing-studio/cost/` (not `routing/`, 3.2's; not `model_select/`, 8.2's): a prompt
 builder ordering static before dynamic, with a test that an early timestamp changes the prefix
-hash; a cascade gate with a stubbed failure signal; a per-run budget guard returning a
-budget-exceeded result. Offline with fake clients. Needs code: yes, small.
+hash; a cascade gate with a stubbed failure signal (gate acceptance only; correctness is measured
+by an eval); a per-run budget guard returning a budget-exceeded result. Offline with fake clients. Needs code: yes, small.
 
 ## Sources (opened 2026-11-28)
 
@@ -253,3 +268,54 @@ Second-engine review: the map findings above were rechecked against the draft. F
 Anti-patterns See also line: cut, because the catalog has no entry for either item it named.
 
 Humanizer pass: vocabulary and cadence scan over the prose; lint slop score 0.7, no hard tells. Glosses not in the fact-checked draft were held to wording the sources support (BrowseComp and SWE-bench Pro named as benchmarks only, OpenAI minimum scoped to GPT-5.6 and later, workspace spend cap kept as the vendor term).
+
+## Second-engine review (post-draft)
+
+An independent review of the finished chapter, its code and this map. Each finding was checked
+against the primary source before it was accepted. Fact-checker ruling 2 and item 5 of the Stage 5
+log above are superseded by findings 3 and 1 below.
+
+1. **Budget guard does not bound spend (blocker):** accepted-modified. Confirmed by direct calls:
+   with a zero budget the first step still runs, and a 1,000-token step against a 500-token budget
+   returns `"done"`. The prose, heading, alt text and diagram now describe a projection-based soft
+   cap that can overshoot by one step. A hard cap that passes the remaining allowance into each step
+   is specified for the code pass; prose follows the code when it lands. The hard cap landed in code.
+2. **Token counter is not a dollar budget:** accepted-modified. One paragraph names the billed
+   classes (input, output, cache writes, cache reads, server tools charged per use) with the Anthropic
+   pricing page as source; tracing stays in 8.1.
+3. **Output-cap table misread:** accepted. The table shows Opus 5.5 cut off at 25 percent at 16,384
+   and none at 64,000, $5.38 per solved task at both, solving 57.6 against 75.6 percent. Gotcha 2
+   now says so and adds the pass rate to the judgment.
+4. **OpenAI top-level instructions billed uncached:** accepted. The OpenAI caching page says models
+   from GPT-6.2 append `instructions` after `input` and bill them uncached; reusable instructions go
+   in a leading `developer` message.
+5. **Caching is not unconditionally cheaper:** accepted. Write premiums (1.25x five-minute, 2x
+   one-hour) and the reuse condition are stated; "costs nothing" became "costs no quality"; the
+   reader anchor now names `cache_control`, the minimum length and the lifetime.
+6. **Cascade arithmetic versus correctness:** accepted-modified. The chapter states that the
+   arithmetic assumes the check is right, that the companion ships the strong answer unchecked, that
+   a taxonomy lookup proves existence not fit, and that final results are measured on an eval;
+   verifier reruns point to 3.7.
+7. **Batch scheduling and expiry:** accepted. The batch page documents unordered results,
+   `custom_id`, and `expired` results at 24 hours. The chapter and callout now batch one step across
+   ready products, and the diagram label says requests may expire.
+8. **Unsupported thesis frequency claim; budgets listed as zero-quality-loss:** accepted. Thesis
+   rewritten as the conditional argument the chapter makes; hard loop caps moved out of the
+   quality-free group.
+9. **vCache read one-sidedly:** accepted-modified. The abstract offers user-defined error-rate
+   guarantees; the chapter now separates threshold semantic caching (Contested) from verified
+   semantic caching (Emerging), keeping the attack evidence.
+10. **Quadratic growth and the fifteen-times inference overgeneralized:** accepted. Scoped to an
+    uncached append-only loop; the multi-agent sentence now rests on measured gain against extra
+    spend. The source URL resolves at its current path.
+11. **Trace fixtures misdescribed:** accepted. The trace now says listing A and listing B with
+    timestamps five minutes apart, as in the tests.
+12. **Unfinished research in the map:** accepted-modified. The unverified CLI anchor is removed;
+    aliases are split into synonyms and related terms; the unopened Gulli lead is kept and labelled
+    for the author rather than claimed as checked.
+13. **Advisor space, 3.7 boundary, litmus wording, diagram legend:** accepted-modified. The advisor
+    paragraph is compressed, 3.7 is linked in plain text, and the litmus now reads "the model when it
+    chooses whether to escalate". The legend part is rejected: "answers may vary" is the house
+    legend for model-owned boxes across the diagrams.
+
+Plan caching was cut from Gotcha 4 to stay inside the word budget.

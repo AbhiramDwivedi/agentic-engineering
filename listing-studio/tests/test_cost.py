@@ -38,27 +38,41 @@ def test_cascade_escalates_when_check_fails():
 
 
 def test_budget_guard_stops_at_budget():
-    r = run_with_budget(lambda i: (f"draft {i}", 400, False), max_tokens=1000)
-    assert r.status == "budget_exceeded"
-    # Step three would project to 1,200, so the guard stops before it runs.
-    assert (r.steps, r.tokens_used) == (2, 800)
-    assert r.answer == "draft 2"  # the work done so far is kept
+    allowances = []
+
+    def step(i, allowance):
+        allowances.append(allowance)
+        return (f"draft {i}", 400, False)
+
+    r = run_with_budget(step, max_tokens=1000, reserve=400)
+    assert (r.status, r.steps, r.tokens_used, r.answer) == (
+        "budget_exceeded", 2, 800, "draft 2"
+    )
+    # Step three is refused: 200 left is under the 400 reserve.
+    assert allowances == [1000, 600]
 
 
 def test_budget_guard_finishes_within_budget():
-    r = run_with_budget(lambda i: ("ok", 100, i == 2), max_tokens=1000)
+    r = run_with_budget(lambda i, allowance: ("ok", 100, i == 2), max_tokens=1000)
     assert (r.status, r.steps, r.answer) == ("done", 2, "ok")
 
 
 def test_budget_guard_step_cap():
-    r = run_with_budget(lambda i: (f"draft {i}", 1, False), max_tokens=10**6, max_steps=5)
+    r = run_with_budget(
+        lambda i, allowance: (f"draft {i}", 1, False), max_tokens=10**6, max_steps=5
+    )
     assert (r.status, r.steps, r.answer) == ("budget_exceeded", 5, "draft 5")
 
 
-def test_budget_guard_can_still_cross_on_an_unusually_large_step():
-    # The projection is the largest step so far, so a bigger step can still cross.
-    spends = {1: 100, 2: 900}
-    r = run_with_budget(lambda i: (f"draft {i}", spends[i], False), max_tokens=500)
+def test_budget_guard_never_done_over_limit():
+    r = run_with_budget(lambda i, allowance: ("big", 1000, True), max_tokens=500)
     assert (r.status, r.steps, r.tokens_used, r.answer) == (
-        "budget_exceeded", 2, 1000, "draft 2"
+        "budget_exceeded", 1, 1000, ""
     )
+
+
+def test_budget_guard_zero_budget_calls_nothing():
+    calls = []
+    r = run_with_budget(lambda i, allowance: calls.append(i) or ("x", 1, True), max_tokens=0)
+    assert (r.status, r.steps, r.tokens_used, r.answer) == ("budget_exceeded", 0, 0, "")
+    assert calls == []
