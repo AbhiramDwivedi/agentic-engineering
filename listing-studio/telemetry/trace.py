@@ -44,6 +44,9 @@ def span(sink: Sink, name: str, **attributes: Any) -> Iterator[Span]:
     token = _current.set(s)
     try:
         yield s
+    except Exception as exc:
+        s.attributes["error.type"] = type(exc).__name__  # how the step ended
+        raise
     finally:
         _current.reset(token)
         try:
@@ -64,7 +67,10 @@ class InMemorySink:
 
 
 # --8<-- [start:telemetry-redact]
-CONTENT_KEYS = ("gen_ai.input.messages", "gen_ai.output.messages", "tool.arguments")
+CONTENT_KEYS = (
+    "gen_ai.input.messages", "gen_ai.output.messages",
+    "gen_ai.tool.call.arguments", "gen_ai.tool.call.result",
+)
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 
 

@@ -2,11 +2,13 @@
 import os
 import py_compile
 
+import pytest
+
 from telemetry.run import MAX_STEPS, run_listing
 from telemetry.trace import InMemorySink, RedactingSink
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MERCHANT = "dana@stockwell-merchant.example"
+MERCHANT = "merchant@stockwell-merchant.example"
 
 
 def _script(*replies):
@@ -25,10 +27,10 @@ def _reply(text="", tool=None, finish="end_turn"):
 
 def _tool_run(sink, capture=False):
     client = _script(
-        _reply(tool={"name": "lookup_sku", "args": {"sku": "NV-ALDSWORTH-DM", "note": MERCHANT}}),
+        _reply(tool={"name": "lookup_sku", "args": {"supplier_sku": "NV-ALDSWORTH-DM", "note": MERCHANT}}),
         _reply(text="Listing drafted."),
     )
-    tools = {"lookup_sku": lambda sku, note: f"{sku} ok"}
+    tools = {"lookup_sku": lambda supplier_sku, note: f"{supplier_sku} ok, reply to {note}"}
     return run_listing(sink, client, tools, f"Draft a listing, contact {MERCHANT}", capture)
 
 
@@ -50,7 +52,7 @@ def test_model_span_has_tokens_and_no_content_by_default():
     chat = sink.spans[0].attributes
     assert chat["gen_ai.usage.input_tokens"] == 100
     assert chat["gen_ai.response.model"] == "claude-sonnet-5-5-20261101"
-    assert not any("messages" in k or k == "tool.arguments"
+    assert not any("messages" in k or k.startswith("gen_ai.tool.call.")
                    for s in sink.spans for k in s.attributes)
 
 
@@ -58,7 +60,7 @@ def test_opt_in_captures_content():
     sink = InMemorySink()
     _tool_run(sink, capture=True)
     assert MERCHANT in str(sink.spans[0].attributes["gen_ai.input.messages"])
-    assert sink.spans[1].attributes["tool.arguments"]["sku"] == "NV-ALDSWORTH-DM"
+    assert sink.spans[1].attributes["gen_ai.tool.call.arguments"]["supplier_sku"] == "NV-ALDSWORTH-DM"
 
 
 def test_redactor_removes_merchant_contact_before_export():
@@ -67,6 +69,35 @@ def test_redactor_removes_merchant_contact_before_export():
     exported = str([s.attributes for s in inner.spans])
     assert MERCHANT not in exported
     assert "[contact]" in exported
+
+
+def test_tool_result_is_redacted_before_export():
+    inner = InMemorySink()
+    _tool_run(RedactingSink(inner), capture=True)
+    result = inner.spans[1].attributes["gen_ai.tool.call.result"]
+    assert "[contact]" in result
+    assert MERCHANT not in result
+
+
+def test_raising_tool_exports_its_span_with_error_class():
+    def broken(supplier_sku, note):
+        raise KeyError("no such sku")
+
+    sink = InMemorySink()
+    client = _script(_reply(tool={"name": "lookup_sku", "args": {"supplier_sku": "X", "note": ""}}))
+    with pytest.raises(KeyError):
+        run_listing(sink, client, {"lookup_sku": broken}, "go", capture_content=True)
+    tool = next(s for s in sink.spans if s.name.startswith("execute_tool"))
+    assert tool.attributes["error.type"] == "KeyError"
+    assert tool.attributes["gen_ai.tool.call.arguments"] == {"supplier_sku": "X", "note": ""}
+    assert "gen_ai.tool.call.result" not in tool.attributes
+    assert sink.spans[-1].attributes["error.type"] == "KeyError"
+
+
+def test_captured_output_keeps_the_tool_call():
+    sink = InMemorySink()
+    _tool_run(sink, capture=True)
+    assert "lookup_sku" in str(sink.spans[0].attributes["gen_ai.output.messages"])
 
 
 def test_raising_redactor_does_not_crash_and_leaks_nothing():
@@ -83,9 +114,9 @@ def test_raising_redactor_does_not_crash_and_leaks_nothing():
 
 def test_step_cap_stops_a_looping_model():
     sink = InMemorySink()
-    loop = {"name": "lookup_sku", "args": {"sku": "X", "note": ""}}
+    loop = {"name": "lookup_sku", "args": {"supplier_sku": "X", "note": ""}}
     client = lambda m: _reply(tool=loop)
-    out = run_listing(sink, client, {"lookup_sku": lambda sku, note: "ok"}, "go")
+    out = run_listing(sink, client, {"lookup_sku": lambda supplier_sku, note: "ok"}, "go")
     assert out == "stopped: step cap reached"
     assert sum(s.attributes["gen_ai.operation.name"] == "chat" for s in sink.spans) == MAX_STEPS
 

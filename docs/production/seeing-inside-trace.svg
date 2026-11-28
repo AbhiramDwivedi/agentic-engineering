@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 650" width="800" height="650" role="img" aria-labelledby="ttl desc">
 <title id="ttl">One agent run as a parent-linked trace, with content kept in your process unless you opt in and redact it</title>
-<desc id="desc">One agent run drawn as a trace inside your process. A root span, invoke_agent listing-studio, has no parent. Beneath it sit three child spans, chat claude-sonnet-5-5, execute_tool lookup_sku and a second chat, and each carries the root's id as its parent; the model's replies decide how many children there are. A span exports as it closes, so the three children go out first and the root last. By default a span records its trace, span and parent ids, plus the model that answered, input and output tokens and the finish reason for a model call, or the tool name for a tool call. That record goes straight to export and across the process boundary to a trace store, often a third party, which rebuilds the tree from the parent ids. Prompts, replies and tool arguments meet an opt-in capture_content gate first, and it is off by default. Off, the content is never recorded and never leaves. On, it passes through a redaction step that turns an email address into [contact], and if the redactor fails it drops the content and keeps the ids, all before export.</desc>
+<desc id="desc">One agent run drawn as a trace inside your process. A root span, invoke_agent listing-studio, has no parent. Beneath it sit three child spans, chat claude-sonnet-5-5, execute_tool lookup_sku and a second chat, and each carries the root's id as its parent; the model's replies decide how many children there are. A span exports as it closes, so the three children go out first and the root last. By default a span records its trace, span and parent ids, plus the model that answered, input and output tokens and the finish reason for a model call, or the tool name for a tool call. That record goes straight to export and across the process boundary to a trace store, often a third party, which rebuilds the tree from the parent ids. Prompts, replies, tool arguments and results meet an opt-in capture_content gate first, and it is off by default. Off, the content is never recorded and never leaves. On, it passes through a redaction step that turns an email address into [contact], and if the redactor fails it drops the content and keeps the ids, all before export.</desc>
 <style>
   text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   .h1 { font-size: 21px; font-weight: 700; }
@@ -120,7 +120,7 @@
 <rect class="data-box" x="30" y="504" width="142" height="62" rx="6"/>
 <text class="card-t txt" x="42" y="526">Content</text>
 <text class="sub txt-mute" x="42" y="544">prompts, replies</text>
-<text class="sub txt-mute" x="42" y="560">tool arguments</text>
+<text class="sub txt-mute" x="42" y="560">tool args, results</text>
 <path class="wire-c" d="M172,535 L192,535" marker-end="url(#arw)"/>
 
 <rect class="code-box" x="196" y="504" width="130" height="62" rx="4"/>

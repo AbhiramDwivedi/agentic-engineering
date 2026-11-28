@@ -14,10 +14,12 @@ tracer = provider.get_tracer("listing-studio")
 
 with tracer.start_as_current_span("invoke_agent listing-studio") as root:
     root.set_attribute("gen_ai.operation.name", "invoke_agent")
+    root.set_attribute("gen_ai.agent.name", "listing-studio")
     with tracer.start_as_current_span("chat claude-sonnet-5-5") as chat:
         chat.set_attribute("gen_ai.operation.name", "chat")
         chat.set_attribute("gen_ai.provider.name", "anthropic")
         chat.set_attribute("gen_ai.usage.input_tokens", 412)
         chat.set_attribute("gen_ai.usage.output_tokens", 96)
         # No gen_ai.input.messages here: content stays off unless you opt in.
+provider.shutdown()  # flush the batch before exit
 # --8<-- [end:telemetry-otel]

@@ -26,7 +26,8 @@ def traced_chat(sink: Sink, client: Callable[[list], dict], messages: list,
         })
         if capture_content:  # opt-in: content is off unless you ask for it
             s.attributes["gen_ai.input.messages"] = list(messages)  # a copy: the list grows later
-            s.attributes["gen_ai.output.messages"] = reply["text"]
+            s.attributes["gen_ai.output.messages"] = {
+                "text": reply["text"], "tool_call": reply.get("tool_call")}
         return reply
 # --8<-- [end:telemetry-model-span]
 
@@ -46,9 +47,11 @@ def run_listing(sink: Sink, client: Callable[[list], dict],
                 "gen_ai.operation.name": "execute_tool",
                 "gen_ai.tool.name": call["name"],
             }) as s:
+                if capture_content:  # before the call, so a raising tool keeps them
+                    s.attributes["gen_ai.tool.call.arguments"] = call["args"]
                 result = tools[call["name"]](**call["args"])
-                if capture_content:
-                    s.attributes["tool.arguments"] = call["args"]
+                if capture_content:  # only on success, per the spec
+                    s.attributes["gen_ai.tool.call.result"] = result
             messages.append({"role": "tool", "content": result})
         return "stopped: step cap reached"
 # --8<-- [end:telemetry-run]

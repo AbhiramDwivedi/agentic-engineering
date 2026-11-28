@@ -2,11 +2,11 @@
 
 > Research-derived spec for what 8.1 must cover. Angles run: vendor and primary docs (OTel GenAI
 > repo, OpenAI, Anthropic, Claude Code, Langfuse, LangSmith, Braintrust, OpenInference, MCP),
-> OWASP (PII only), MAST, alias sweep, everyday-engineer gotchas. Skipped: incidents (no primary
-> postmortem found). Review and trim **Must-cover**; that sets scope.
+> OWASP (PII only), MAST, alias sweep, everyday-engineer gotchas. Incidents: none found (see
+> *Incidents*). Review and trim **Must-cover**; that sets scope.
 
 **Thesis.** An agent rarely fails the same way twice, so a parent-linked trace of model calls and
-tool calls is the only record you can debug from, and the real design choices are what stays out
+tool calls is the baseline record to debug from, and the real design choices are what stays out
 of the trace by default and what is redacted before export, not which dashboard you buy.
 
 **Budget:** standard pattern, about 2,000 to 2,800 prose words to the end of *In short*.
@@ -36,16 +36,19 @@ Ranked. `[+]` = gap (stub only).
    cannot be rejoined. **Standard** (spans as structure); exact names Emerging.
 2. **The OTel GenAI conventions: what they are and how stable** `[+]`. Status Development. They
    moved to `open-telemetry/semantic-conventions-genai` (release v0.1.0, 2026-11-21, with
-   breaking changes since v1.41.0); the old repo's pages say "moved". Required:
-   `gen_ai.operation.name`, `gen_ai.provider.name`. Recommended: token usage including cache and
+   breaking changes since v1.41.0); the old repo's pages say "moved". Required on a model-call span:
+   `gen_ai.operation.name`, `gen_ai.provider.name`; on an `execute_tool` span, the operation name
+   and `gen_ai.tool.name`. Conditionally Required: `error.type` when the step errored,
+   `gen_ai.conversation.id` when one exists. Recommended: token usage including cache and
    reasoning. Opt-In: `gen_ai.input.messages`, `gen_ai.output.messages`,
-   `gen_ai.system_instructions`, `gen_ai.tool.definitions`. Metrics carry alerts and aggregates
-   once traces are sampled (e.g. `gen_ai.client.operation.duration`); traces carry debugging.
+   `gen_ai.system_instructions`, `gen_ai.tool.definitions`, and on tool spans `gen_ai.tool.call.arguments` and
+   `gen_ai.tool.call.result`. Metrics carry alerts and aggregates
+   once traces are sampled (exact metric names out, per ruling 6); traces carry debugging.
    *Skip it:* hard-coded names that were renamed. **Emerging.** Teach the shape, pin a version.
 3. **Platforms: choose by where the data lives** `[+]`. Langfuse, LangSmith and Phoenix ingest
    OTLP; three vocabularies coexist (OTel GenAI, OpenInference, vendor-native) and each vendor
-   reads more than one. Trade-off: OTLP-first ingest keeps you portable; proprietary SDK calls
-   lock you in. Self-hosting matters when PII (item 5) forbids SaaS: Phoenix is Elastic License
+   reads more than one. Trade-off: OTLP-first ingest keeps the transport portable (Established),
+   attribute portability across vocabularies is Emerging; proprietary SDK calls lock you in. Self-hosting matters when PII (item 5) forbids SaaS: Phoenix is Elastic License
    2.0 (source-available, not OSI open source); OpenInference is Apache-2.0 per its repo; Langfuse
    is self-hostable. No feature tables (they rot). **Established** (category); **Emerging**
    (any product's features).
@@ -76,12 +79,15 @@ Ranked. `[+]` = gap (stub only).
 7. **Instrumentation gotchas** `[+]`. Auto-instrument first, add thin manual spans for your own
    decisions. Tag `gen_ai.response.model` (not only request model) and a prompt or code version so
    silent alias changes do not read as random regressions. `gen_ai.usage.cache_read.input_tokens`
-   is a subset of `gen_ai.usage.input_tokens` in the spec, so do not add them. Export in batches,
-   not synchronously, so telemetry never blocks the loop. **Established.**
+   and `cache_write.input_tokens` are subsets of `gen_ai.usage.input_tokens` in the spec, so
+   subtract them before pricing at the uncached rate; Anthropic's raw `usage.input_tokens`
+   excludes cached tokens, so normalise before emitting. Export in batches, not synchronously, so
+   telemetry never blocks the loop. **Established** (hygiene); **Emerging** (GenAI token
+   semantics).
 8. **Debugging from a trace** `[+]`. Find the first span where the run diverged from intent, not
    the last that errored; read the tool result the model saw; diff against a passing sibling;
    check finish reasons and empty returns first. Backdrop: MAST (Cemri et al., arXiv:2503.13657,
-   v1 2025-03-17), 1,600+ annotated traces. Traces feed offline regression sets and online
+   v1 2025-03-17): taxonomy built from 150 traces, dataset of 1,600+ annotated ones. Traces feed offline regression sets and online
    scorers; scores attach back to traces (Braintrust writes them as `score` spans) → 4.2.
    *Skip it:* traces and still guessing. **Emerging** (practitioner-reasoned).
 9. **Cost attribution** `[+]`. Token attributes plus a tenant or feature attribute on the root
@@ -116,8 +122,11 @@ Collector deployment beyond one path; vendor comparison tables; general SRE prac
 ## Aliases
 
 tracing, monitoring, telemetry (stub); LLM observability, agent observability, LLM tracing
-(vendor docs); distributed tracing; execution trace. Book and framework aliases need author
-sign-off; none invented.
+(vendor docs); distributed tracing; execution trace. Book terms: Gulli, *Agentic Design
+Patterns* (2025), ch. 19 "Evaluation and Monitoring" (and ch. 11 "Goal Setting and
+Monitoring"); Gulli and Nawalgaria, *Building AI Agents* (2026 draft), ch. 18 "Evaluation and
+Observability". Candidates only: the chapter's stub `Also called` line stays for author sign-off
+(ruling 5).
 
 ## Reader-verifiable anchors
 
@@ -137,8 +146,12 @@ Listing-studio: a self-contained `telemetry/` package with its own minimal sink 
 dependency on 7.2's `observer/`). An in-memory span exporter and a redacting span processor:
 (a) a model span carries token counts and no content by default, (b) opt-in captures content,
 (c) the redactor removes a merchant contact string from an attribute before export, (d) a raising
-redactor does not crash the run. New pinned dependency `opentelemetry-sdk`. No vendor backend in
-tests. **Code warranted**, small.
+redactor does not crash the run. Tests are stdlib only; the OpenTelemetry SDK listing is
+compile-checked, not a test dependency (ruling 4). No vendor backend in tests. **Code warranted**, small.
+
+## Incidents
+
+None found: no primary postmortem of an agent incident traced to missing observability.
 
 ## Carrier
 
@@ -235,3 +248,20 @@ Inputs: prose critic, fact-checker, cold reader, and the second-engine draft rev
 34. Second engine, alias line overrides ruling 5: rejected. The line predates the draft, in the stub already on main; left for the author.
 35. Second engine, SDK listing is not "the same tree": fixed, now described as the root and first model-call span.
 36. Second engine, Braintrust claim unverifiable: rejected. The fact-checker confirmed the quoted wording at the cited page.
+
+## Second-engine review (post-draft)
+
+An independent review of the finished chapter, its code and this map raised 12 findings. Each was checked against the OTel GenAI v0.1.0 pages, the Python runtime, the Anthropic and Claude Code docs, and the companion code before acting. Code changes are specified for a follow-up code pass.
+
+1. Tool spans use an invented `tool.arguments` and never record the result: accepted (code pass). v0.1.0 `execute-tool.md` defines `gen_ai.tool.call.arguments` and `gen_ai.tool.call.result`, both Opt-In. Arguments are recorded before the call and the result only on success, both added to the redactor's content keys; the diagram's content box and alt text follow.
+2. Spans carry no error class, and a tool-call turn's captured output is empty: accepted-modified (code pass). `span()` records `error.type` (Conditionally Required on error in v0.1.0), which reverses Stage 5 item 27 for the error class only; timestamps stay out. Captured output also keeps the reply's tool call. The tracer still simplifies the spec's message schema, so Stage 5 item 28 holds.
+3. "Each thread sees the ContextVar separately" is wrong for threads: accepted. Checked on CPython 3.12: `asyncio` tasks and `to_thread` inherit the value, while a new `Thread` and a `ThreadPoolExecutor` worker do not. The prose now says so and names `contextvars.copy_context()`.
+4. Multi-turn correlation dropped: accepted. One sentence in *What it actually is* has `gen_ai.conversation.id` joining per-turn traces on the merchant helpdesk, away from the paragraph Stage 5 item 15 cut it from.
+5. Map body stale (metric name, unscoped required attributes, SDK dependency): accepted-modified. The metric name is dropped, not replaced (ruling 6); required attributes are scoped by span type; the code seam now matches ruling 4.
+6. Cost advice ignores how cached tokens are counted: accepted. The spec counts cache reads and writes inside `gen_ai.usage.input_tokens`; Anthropic's prompt-caching page says its `input_tokens` excludes them. Both are now in the prose, with a new footnote.
+7. Contested tier never applied; OTLP portability over-graded: accepted-modified. Default-on content capture and unversioned "OTel GenAI compliant" claims are called Contested in the prose, and OTLP now keeps the transport reversible while attribute portability is Emerging (reverses Stage 5 item 33). The lens line is unchanged (ruling 2). Map item 7 is split.
+8. Alias sweep skipped the book terms; the stub alias line conflicts with ruling 5: accepted-modified. Book chapter titles are recorded under *Aliases* as candidates. The stub's alias line stays for the author, so Stage 5 item 34 holds.
+9. Thesis overclaims "only record": accepted-modified. The map thesis now says "baseline record". The chapter never said "only" and already states its thesis at the end of the trace paragraph, so the proposed rewrite was not used.
+10. Test fixtures use `sku` and an invented person's email: accepted (code pass). The fixture moves to `supplier_sku` and a role address.
+11. Logs-versus-traces jump; the SDK listing lacks `provider.shutdown()` and the agent name: accepted. The Claude Code docs put prompt events on the logs exporter, apart from the beta trace spans, and the prose now says so. The SDK listing change is in the code pass.
+12. Map hygiene, part index, Langfuse media note: accepted-modified. An *Incidents* section and the MAST 150 / 1,600+ split are added, and the chapter notes that Langfuse's hook runs after media handling (reverses Stage 5 item 31; wording checked on the cited page). The part index entry is deferred to the post-merge link pass so open PRs do not conflict on that file.
