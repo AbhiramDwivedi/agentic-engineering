@@ -14,6 +14,8 @@ raw_sheet = ""
 read = client.responses.parse(          # quarantined: no tools, typed output
     model="gpt-6.2-sol", input=raw_sheet, text_format=SpecRecord)
 record = read.output_parsed
+if record is None:
+    raise RuntimeError("reader returned no record")
 
 response = client.responses.create(     # privileged: never sees raw_sheet
     model="gpt-6.2-sol", input=privileged_prompt(record),

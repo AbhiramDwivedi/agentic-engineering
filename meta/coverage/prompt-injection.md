@@ -2,7 +2,9 @@
 
 > Research-derived spec for what the chapter must cover, and where to stop. Angles run: vendor
 > docs, academic and benchmarks, security and incidents, practitioner writeups, skeptical read,
-> alias sweep (public catalogs only). Review and trim **Must-cover**; that sets scope.
+> alias sweep (public catalogs only). Not run at Stage 1: everyday-engineer and daily-tool; a
+> daily-tool anchor was added post-draft (see the last section). Review and trim **Must-cover**;
+> that sets scope.
 
 ## The mental model (what the reader must leave with)
 
@@ -15,9 +17,10 @@ price below the minimum advertised price. Meta's Rule of Two covers both, becaus
 "change state or communicate externally." Thesis: *prompt injection cannot be filtered out, so the
 only defenses that hold are the ones your code enforces: what the session can read, what it can
 send, and what it can change after it has read untrusted text.* A filter that survives an adaptive
-attacker would refute this; the current evidence is that none has. Litmus: the model decides
-whether to obey the injected text (agentic risk); your code decides which tools, data, and egress
-exist (the harness, where every working defense lives).
+attacker would refute this; the current evidence is that none has. Even code-enforced boundaries
+constrain actions, not truth (see the post-draft section). Litmus: your code decides which tools,
+data, and egress exist (the harness, where every working defense lives); whether the model obeys
+the injected text is the risk, not a delegated decision.
 
 ## Relationship to shipped chapters
 
@@ -47,7 +50,10 @@ does and does not buy. Items marked `[ext]` extend a shipped paragraph; `[+]` is
 3. **Why filters and prompts do not hold** `[ext]` - OWASP says it is unclear whether fool-proof
    prevention exists. "The Attacker Moves Second" (Nasr, Carlini et al., arXiv:2510.09023, 10 Oct
    2025) bypassed 12 recent defenses, most above 90% attack success where most had reported near
-   zero. Willison: a 95% catch rate is a failing grade in web security. **Contested**.
+   zero. Willison: a 95% catch rate is a failing grade in web security. Vendor posture backs it:
+   Anthropic (24 Nov 2025) says a 1% attack success rate "still represents meaningful risk";
+   OpenAI (7 Nov 2025) calls it "a hard, open problem." Cite the posture, never freeze the rates.
+   **Contested**.
 4. **Model-side defenses: spotlighting and the instruction hierarchy** `[+]` - Spotlighting (Hines
    et al., arXiv:2403.14720, Microsoft, 2024): delimit, datamark, or encode untrusted input; the
    paper reports large drops in attack success on GPT-family models. Instruction Hierarchy
@@ -73,15 +79,11 @@ does and does not buy. Items marked `[ext]` extend a shipped paragraph; `[+]` is
 7. **CaMeL and the frontier** `[+]` - Debenedetti et al. arXiv:2503.18813: control and data flow
    from the trusted query, capabilities block unauthorized flows; 77% of AgentDojo tasks with
    provable security vs 84% undefended. One paragraph; cost is utility. **Emerging** (research).
-8. **Vendor posture** `[+]` - Anthropic (24 Nov 2025): RL, classifiers, red teaming; 1% attack
-   success "still represents meaningful risk." OpenAI (7 Nov 2025, "Understanding prompt
-   injections: a frontier security challenge"): "a hard, open problem." Cite the posture, never
-   freeze the rates. **Established** that vendors call it open.
-9. **Human confirmation and its limits** `[ext]` - gates are a real defense; in the Invariant demo
+8. **Human confirmation and its limits** `[ext]` - gates are a real defense; in the Invariant demo
    the authors note many users already choose "Always Allow" and stop monitoring individual actions.
    Report Invariant's own framing ("not a flaw in the GitHub MCP server code itself," "a
    fundamental architectural issue"). Link 4.3.
-10. **Testing** `[+]` - AgentDojo (arXiv:2406.13352: 97 tasks, 629 security cases) for adaptive
+9. **Testing** `[+]` - AgentDojo (arXiv:2406.13352: 97 tasks, 629 security cases) for adaptive
     evaluation; treat the model as an untrusted user (OWASP). Link 4.2. **Emerging**.
 
 ## Mention-and-link
@@ -101,31 +103,37 @@ class; general AppSec.
 
 ## Maturity summary
 
-- **Standard:** the threat exists; treat retrieved content as untrusted; least privilege.
+- **Standard:** treat retrieved content as untrusted; least privilege, per-session data scoping,
+  egress allowlists (the controls that remove a leg).
 - **Established:** indirect injection as an attack class (2023 onward, real CVE, real MCP incident);
   the trifecta as an analytic model; human gates.
-- **Emerging:** architectural patterns, the Rule of Two, adaptive-attack evaluation, CaMeL.
+- **Emerging:** the design patterns that constrain the model (Dual LLM, LLM Map-Reduce and the
+  rest of the catalog), the Rule of Two, adaptive-attack evaluation, CaMeL.
 - **Contested:** any claim that a filter, classifier, system prompt, tagging, spotlighting, or
   instruction-hierarchy training "solves" injection; any quoted catch rate.
 
-**Proposed verdict: split.** Threat **Established**; model-dependent defenses **Contested**;
-design-constraint defenses **Emerging**. It holds because removing a leg is deterministic; only
-detection is probabilistic. *Last reviewed:* 2026-11.
+**Proposed verdict: split.** Threat **Established**; model-dependent defenses **Contested** as a
+security boundary; design patterns that constrain the model **Emerging**. The controls that remove
+a leg are Standard practice applied to a new input. It holds because removing a leg is
+deterministic; only detection is probabilistic. *Last reviewed:* 2026-11.
 
 ## Aliases
 
 prompt injection (Willison 2022; OWASP LLM01:2025), indirect prompt injection (Greshake 2023),
 lethal trifecta (Willison 2025), Agents Rule of Two (Meta 2025), toxic agent flow (Invariant Labs
 2025), LLM scope violation (Aim Labs, via press), agent goal hijack (OWASP Top 10 for Agentic
-Applications 2026, ASI01; the agentic list's counterpart to LLM01, not a synonym). Gulli books: no
-alias claim made until their security chapters are checked.
+Applications 2026, ASI01; the agentic list's counterpart to LLM01, not a synonym). Candidates not
+adopted, pending author sign-off: cross-prompt injection attack (XPIA, Microsoft's term), indirect
+prompt injection detection, confused deputy, prompt injection via file system.
 
 ## Reader-verifiable anchors
 
 - OWASP LLM01:2025 states the definition and says prevention is unclear.
 - GitHub MCP case: a public issue steered an agent holding a private-repo token into leaking private
   data in a public pull request (Invariant Labs, 26 May 2025). Reader can verify from the published
-  write-up. Heise disputes the "vulnerability" label; open it and report both views, or drop it.
+  write-up. The dispute over the "vulnerability" label is not used.
+- Claude Code's documented "Web page summaries" safeguard: for most WebFetch fetches a separate model
+  call reads the page and the agent receives its answer (Claude Code docs, Security page).
 
 ## Incidents
 
@@ -175,7 +183,7 @@ and OpenAI (2025-11-07) prompt-injection posts. Invariant Labs, "GitHub MCP expl
 5. Merchant-helpdesk second case? [Default: no.]
 6. Patterns: table plus one worked (Dual LLM)? [Default: yes.]
 
-## Second-reviewer pass (Claude Opus; codex unavailable, usage limit)
+## Second-reviewer pass
 
 Verified against: shipped `docs/the-unit/mcp.md` (trifecta paragraph, tripwire caveat),
 `docs/composition/fan-out.md` (`render_for_synthesis`, `trust="untrusted"`, honesty note), arXiv
@@ -186,7 +194,8 @@ abstract pages for 2403.14720 and 2404.13208, and the MITRE CVE record.
 - **M2 (thesis covers leaks only): accepted.** Two failure modes, Rule of Two co-equal, new thesis.
 - **M3 (spotlighting, instruction hierarchy): accepted.** Both papers confirmed; Contested; 3.3 seam note.
 - **M4 (paper scope conclusion, exact quote, Plan-Then-Execute caveat): accepted** from the reviewer's
-  reading of the paper's tail; not independently re-read, so verify the section 5 wording at drafting.
+  reading of the paper's tail; verified post-draft: the quote is in section 5 and the patterns are
+  numbered within section 3.1.
 - **M5 (worked pattern collides with 3.6): accepted.** Dual LLM / Map-Reduce worked; P-T-E one row.
 - **m1 (EchoLeak primary facts): accepted.** CVE record confirms 9.3 and 2025-06-11; dates demoted.
 - **m2 (ASI01 "Agent Goal Hijack"): accepted** on reviewer's check of OWASP; stub *Also called* line
@@ -205,9 +214,59 @@ abstract pages for 2403.14720 and 2404.13208, and the MITRE CVE record.
 
 - **Thesis:** Prompt injection cannot be filtered out, so the only defenses that hold are the ones your code enforces: what the session can read, what it can send, and what it can change after it has read untrusted text.
 - **Framing:** two failure modes, leaks (the lethal trifecta) and unwanted actions (state changes with no egress, the Rule of Two's third leg). 4.6 deepens what 2.4 already states (trifecta, remove a leg, no reliable filter) and links back to it rather than re-teaching it.
-- **Budget:** standard (about 2,000 to 2,800 prose words, a ceiling).
+- **Budget:** standard, 2,000-2,800 prose words (a ceiling).
 - **Maturity:** split, three parts: the threat is Established; defenses that rely on the model resisting (filters, spotlighting, instruction hierarchy) are Contested; defenses that constrain by design (removing a leg, Dual LLM, CaMeL-style capability control) are Emerging. Last reviewed 2026-11. One quiet line, argued in prose.
 - **Carrier:** Listing Studio. Leak case: supplier spec sheet plus merchant cost and margin data plus the publish and email step. Integrity case: an injected spec sheet steering `price_cents` below the MAP of 39900. No merchant-helpdesk second case.
 - **Worked pattern:** Dual LLM (quarantined reader returns typed fields; the privileged side never sees raw untrusted text). Plan-Then-Execute is one table row linking to 3.6.
-- **Author-only defaults (conservative, in the PR checklist):** no coinage (the trifecta stays credited to Willison; "three-leg test" not used); no From-production callout; no edits to shipped chapters (2.1 and 3.3 link suggestions go in the PR body); patterns as a table plus the one worked example.
-- **Disclosure:** the Stage 1.5 review was a fresh Claude Opus reviewer, not codex (usage limit). Before drafting, verify the design-patterns paper's section 5 scope conclusion and the OWASP ASI01 name; fix the stub's *Also called* line to "Agent Goal Hijack" only if verified.
+- **Author-only defaults:** no coinage (the trifecta stays credited to Willison; "three-leg test" not used); no From-production callout; no edits to shipped chapters (2.1 and 3.3 link suggestions go in the PR body); patterns as a table plus the one worked example.
+- **Before drafting:** verify the design-patterns paper's section 5 scope conclusion and the OWASP ASI01 name; fix the stub's *Also called* line to "Agent Goal Hijack" only if verified.
+
+## Second-engine review (post-draft)
+
+An independent review of the finished chapter, its code, and this map. Each finding was checked
+against the primary source before a disposition was logged.
+
+1. **Provider wiring and schema (blocker): accepted-modified.** OpenAI's structured-outputs guide
+   lists `minimum` and `maximum` as supported, lists only `pattern` and `format` for strings, and
+   says an unsupported schema returns an error; the SDK passes the `maxLength` from `note`'s
+   120-character cap through unchanged. So `ge` and `le` stay and the cap moves to post-parse
+   validation. `output_parsed` is optional in the SDK, so the None guard is accepted. The Anthropic
+   tab has a worse problem than the review named: Anthropic's tool-use docs say forced
+   `tool_choice` returns a 400 on Claude Sonnet 5.5, so the tab moves to native structured outputs
+   (`messages.parse`), which also makes the chapter's "structured-output mode with no tools" line
+   true. The `content[0]` sub-claim is rejected (a forced response starts with the tool call), as is
+   the `strict` and `description` sub-claim on the OpenAI tool (its strict schema is already
+   complete). Code change queued; the chapter's code blocks follow it.
+2. **Section numbers for the design-patterns paper (blocker): rejected.** The paper puts all six
+   patterns, Plan-Then-Execute included, as numbered items inside section 3.1, returns to
+   Plan-Then-Execute for the email assistant in 4.3.3, and has the "remains out of reach" sentence
+   in section 5, Conclusions. The footnote stands.
+3. **Maturity tiers: accepted-modified.** Least privilege, scoping, and egress allowlists are now
+   Standard in the maturity summary and the prose; Emerging is limited to the design patterns that
+   constrain the model; the Contested tier is qualified "as a security boundary." The lens line
+   keeps its three labels. The Stage 1.6 ruling above stays as the record of that stage.
+4. **Skipped angles and daily-tool anchor: accepted-modified.** The header now names the angles not
+   run. One cited sentence names Claude Code's documented web-page-summary safeguard as a loose
+   version of the quarantined reader, with the caveat that its answer is free text. The open note
+   on the disputed vulnerability label is closed (not used).
+5. **Hidden channels and persistent taint: accepted.** One sentence on injections a human cannot
+   see (OWASP LLM01, images included) and one on taint persisting through memory or a shared store.
+6. **Guard gates the MAP check on taint: accepted.** The MAP floor is a business invariant. Code
+   change queued: the price check runs on every price, and taint instead holds every `send_email`
+   (the send whose recipient the model chooses) for a person, with tests for both taint states. The
+   hard-coded SKU becomes a named one-listing-per-session constant.
+7. **Pipeline steps and landed cost: accepted.** The prose now says the trifecta forms across
+   ingest, pricing, and publish when they share a session. The test fixture's `cost_cents` moves to
+   28000 to match 2.2 (code change queued).
+8. **Thesis overreach and litmus line: accepted-modified.** The thesis now says code-enforced
+   boundaries limit actions, not truth, and the lens line says your code decides while the model's
+   obedience is the risk. Human gates stay in the hook paragraph rather than the thesis.
+9. **Alias line: accepted-modified.** The parenthetical definition left the alias line. New aliases
+   (XPIA, second-order injection, and the candidates under Aliases) wait for author sign-off.
+10. **CaMeL snapshot: accepted.** The footnote frames 77% versus 84% as a 2025 per-model snapshot.
+11. **Merged paragraphs: accepted.** Blank lines restored in both places.
+12. **Diagram wording, map size, budget line, Part index: accepted.** The diagram verdict and caveat
+    match the guard's wording and say "recipients or values"; vendor posture is folded into
+    must-cover item 3; the budget line matches the lint's format; the Part index drops `(planned)`.
+    The chapter was cut to fit the 2,800-word ceiling, the image alt included.
+13. **Process notes in the public map: accepted.** Internal process notes are pruned.

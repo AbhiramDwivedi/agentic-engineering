@@ -5,7 +5,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Callable
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 
 # --8<-- [start:injection-record]
@@ -28,7 +28,14 @@ class SpecRecord(BaseModel):
     materials: list[Material]
     certifications: list[Certification]
     # Free text is length-capped, shown to a human, and never put in a prompt.
-    note: str = Field(max_length=120)
+    note: str
+
+    @field_validator("note")
+    @classmethod
+    def cap_note(cls, v: str) -> str:
+        if len(v) > 120:
+            raise ValueError("note too long")
+        return v
 # --8<-- [end:injection-record]
 
 

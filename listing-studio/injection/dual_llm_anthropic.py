@@ -7,19 +7,20 @@ from .quarantine import SpecRecord, privileged_prompt
 
 client = anthropic.Anthropic()
 raw_sheet = ""
+
+# --8<-- [start:injection-anthropic]
 SET_PRICE_TOOL = {"name": "set_price", "description": "Set the price in cents.",
                   "input_schema": {"type": "object",
                                    "properties": {"price_cents": {"type": "integer"}},
                                    "required": ["price_cents"]}}
 
-# --8<-- [start:injection-anthropic]
-read = client.messages.create(          # quarantined: forced typed output only
+read = client.messages.parse(           # quarantined: no tools, typed output
     model="claude-sonnet-5-5", max_tokens=512,
-    tools=[{"name": "record", "description": "Spec fields.",
-            "input_schema": SpecRecord.model_json_schema()}],
-    tool_choice={"type": "tool", "name": "record"},
-    messages=[{"role": "user", "content": raw_sheet}])
-record = SpecRecord(**read.content[0].input)
+    messages=[{"role": "user", "content": raw_sheet}],
+    output_format=SpecRecord)
+record = read.parsed_output
+if record is None:
+    raise RuntimeError("reader returned no record")
 
 response = client.messages.create(      # privileged: never sees raw_sheet
     model="claude-sonnet-5-5", max_tokens=512, tools=[SET_PRICE_TOOL],

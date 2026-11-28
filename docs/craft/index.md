@@ -9,4 +9,4 @@ Engineering non-deterministic behaviour: composing and managing prompts like sou
 - **4.3 Human-in-the-Loop** *(planned)*
 - **4.4 Guardrails & Safety** *(planned)*
 - **4.5 Reasoning & Thinking Budgets** *(planned)*
-- **4.6 Prompt Injection & the Lethal Trifecta** *(planned)*
+- **4.6 Prompt Injection & the Lethal Trifecta**
