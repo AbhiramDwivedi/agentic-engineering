@@ -11,7 +11,9 @@
 
 A second agent earns its token and coordination overhead only when it isolates a context window,
 a permission boundary or a domain owner that one agent cannot hold; on shared-context or
-sequential tasks, splitting agents degrades accuracy while multiplying spend.
+sequential tasks, splitting agents degrades accuracy while multiplying spend. The three triggers are the
+book's decision heuristic, not a measured rule; weigh them against one agent with dynamic tools or
+skills before adding a second.
 
 ## Litmus
 
@@ -25,8 +27,10 @@ new, not that it is proven; the Trust verdict below is separate.
 "Multi-agent" names three different things. Code that fans work out to model calls is
 concurrency (3.3, 3.5). A specialist called as a tool returns a result and the caller keeps
 control. A peer that takes over the conversation, or a team that messages each other, is the
-only form that is a distinct architecture. Each extra agent pays in tokens, in lost shared
-context and in new failure modes, and the evidence for net benefit is task-dependent. Ask who
+only form that is a distinct architecture. Control transfer is separate from where context and state live: a handoff can be one agent
+whose prompt and tools change with state, which LangChain recommends for most handoffs, and full
+history crosses by default in the OpenAI SDK. Each extra agent pays in tokens, in context sent
+again or filtered away, and in new failure modes, and the evidence for net benefit is task-dependent. Ask who
 holds control after the hop, and what the hop costs.
 
 ## Must-cover
@@ -41,10 +45,12 @@ Ranked. `[+]` = new for this stub.
    OpenAI Agents SDK: `Agent.as_tool()` ("a manager agent keeps control of the conversation")
    versus `handoffs` ("that specialist becomes the active agent"). LangChain multi-agent docs:
    subagents (all routing through the main agent) versus handoffs ("behavior changes
-   dynamically based on state"). Google ADK names the same split (`AgentTool` versus
-   `sub_agents`); that page was not opened, verify before quoting. *Skip it:* readers confuse
-   a subagent call with a handoff. **Established** for the manager shape; **Emerging** for
-   handoffs (below).
+   dynamically based on state"). Google ADK draws it as Agent-as-a-Tool (answer "passed back", caller
+   keeps control) versus sub-agent (responsibility "transferred"); ADK Python now prefers a
+   `mode="single_turn"` sub-agent for inline delegation, so `AgentTool` versus `sub_agents` is
+   not a fixed equivalence (verified on the ADK function-tools page). *Skip it:* readers confuse
+   a subagent call with a handoff. **Established** for the call-and-return interface only; **Emerging**
+   for handoffs (below).
 3. **Handoff mechanics** `[+]`: in the OpenAI Agents SDK a handoff is a tool (`transfer_to_<agent>`);
    the receiver sees full history by default; `input_filter` edits it. Constraints: server-managed
    conversations (`conversation_id`, `previous_response_id`) do not support handoff input
@@ -58,10 +64,12 @@ Ranked. `[+]` = new for this stub.
    context window with a custom system prompt, specific tool access, and independent
    permissions." Defensible reason for a second agent, narrowed to read-only research and
    review style work; Cognition's critique applies to writes. Link 2.6 for the permission
-   boundary and 9.6 for coding-agent playbooks. **Established** at that narrow scope.
+   boundary and 9.6 for coding-agent playbooks. **Emerging** (downgraded post-draft: the shape is
+   tool use, but no published study shows the delegation pays off).
 5. **Peer teams and shared state** `[+]`: Claude Code agent teams (experimental, off by
    default): independent sessions with a shared task list (file locking on claims) and a
-   direct mailbox, versus subagents that only report back. The docs say teams "add
+   direct mailbox and a lead that synthesizes results, versus subagents that by default return a
+   result to the caller (subagents Claude named at spawn can also message each other). The docs say teams "add
    coordination overhead and use significantly more tokens", suit independent work, and that
    "two teammates editing the same file leads to overwrites"; for sequential or same-file work
    use one session or subagents. Choices: full history, filtered history, structured payload,
@@ -71,27 +79,35 @@ Ranked. `[+]` = new for this stub.
    six benchmarks, five architectures; relative to a single agent, +80.8% on decomposable
    financial reasoning and a 70.0% drop on sequential planning; cross-validated R squared 0.373.
    Takeaway: architecture-task fit, not agent count. A preprint with no stated venue; one study.
-7. **Cost and failure anatomy, one item** `[+]`: coordination tax (duplicated tokens,
+7. **Cost and failure anatomy, one item** `[+]`: coordination cost (duplicated tokens,
    summarised-away context per hop, latency per hop, harder debugging) plus how it fails. MAST,
    Cemri et al., "Why Do Multi-Agent LLM Systems Fail?" (arXiv:2503.13657, NeurIPS 2025
-   Datasets and Benchmarks): 14 failure modes in 3 categories. Kim et al. Table 5: error
-   amplification of 17.2x for independent agents versus 4.4x with centralized coordination
-   (decentralized 7.8x, hybrid 5.1x); their regression finds the main effect not significant, so
-   say "trace-level amplification factor", not "proven cause". 3.3 owns the token multiplier
+   Datasets and Benchmarks): 14 failure modes in 3 categories. Kim et al. Table 5: trace-level
+   error amplification of 17.2x for independent agents versus 4.4x with centralized coordination
+   (decentralized 7.8x, hybrid 5.1x), reported separately from a task-level error ratio, so it is
+   not an error-rate multiplier; in Table 4 its main effect (p = 0.658) and its interaction term
+   (p = 0.332) are not significant. 3.3 owns the token multiplier
    and MAST at length; give one paragraph here and link.
 8. **Skepticism, aimed at peers** `[+]`: Cognition (Yan, 2025-06-12): share full traces,
    actions carry implicit decisions. That argument targets parallel workers (3.3 holds the
-   exchange); here apply it to handoffs and teams, where each hop drops context.
+   exchange); here apply it to handoffs and teams, where a filtered hop can drop a decision.
 9. **Conversation-driven control** `[+]`: AutoGen group chat, the model picks the next speaker
    (Wu et al., "AutoGen: Enabling Next-Gen LLM Applications via Multi-Agent Conversation",
    arXiv:2308.08155, COLM 2024). AutoGen is now folded into Microsoft Agent Framework (as 1.6
-   records). Least predictable control shape, thinnest evidence. **Contested.**
-10. **Security and failure across the boundary** `[+]`: a peer's failure returns as a
-    structured, recoverable message; treat what crosses each boundary as untrusted input.
+   records). Least predictable control shape, thinnest evidence: the paper's own speaker-selection comparison
+   is "a pilot study on 12 manually crafted complex tasks" (application A5). Keeping it away from
+   customers is the book's recommendation, not a finding. **Contested.**
+10. **Security and failure across the boundary** `[+]`: a specialist that fails, times out or
+    returns invalid output comes back to the calling agent as a typed error it can act on (retry,
+    answer without, escalate); a failed receiver returns the turn to the agent that handed off or
+    a person. In the OpenAI SDK, returning from `on_handoff` lets the transfer proceed; refusal
+    means raising or `is_enabled`. This application contract is separate from SDK authorization; treat what crosses each boundary as untrusted input.
     Threat names (OWASP Top 10 for Agentic Applications, 2025-12-09): ASI03 identity and
     privilege abuse (the confused deputy across a handoff), ASI07 insecure inter-agent
-    communication, ASI08 cascading failures. The OWASP page itself did not list the IDs when
-    opened; confirm them in the downloadable framework before citing. Claude Code's own rule is
+    communication, ASI08 cascading failures. Verified post-draft on the primary OWASP listing page
+    (genai.owasp.org/agentic-applications-2026/), which names ASI03, ASI07 and ASI08; the phrase
+    "confused deputy" is the book's gloss, not OWASP's wording. Authorize against trusted
+    application state and the receiver's permissions; a well-formed message carries no authority. Claude Code's own rule is
     a worked example: a teammate's message is treated as coming from another session, not from
     the user, and cannot carry approval. Link 4.4, 4.6, 8.5, 9.4.
 
@@ -118,9 +134,9 @@ Ranked. `[+]` = new for this stub.
 ## Maturity summary
 
 - **Standard:** none.
-- **Established:** manager shape (specialist as tool); subagent context isolation for read-only
-  research work.
-- **Emerging:** handoffs; peer teams with shared task lists; the measured architecture-task fit
+- **Established:** the call-and-return interface of a specialist called as a tool (the verdict
+  covers the interface, not the net benefit of delegating).
+- **Emerging:** read-only subagent context isolation (downgraded post-draft); handoffs; peer teams with shared task lists; the measured architecture-task fit
   (a study, not a technique).
 - **Contested:** conversation-driven speaker selection; the umbrella claim that more agents is
   better. Chapter verdict: **Contested** (the stub's projection stands). Last reviewed applies.
@@ -130,9 +146,11 @@ Ranked. `[+]` = new for this stub.
 
 multi-agent systems, MAS, agent teams (Claude Code, Anthropic); subagents (Claude Code,
 LangChain); handoffs (OpenAI Swarm, Agents SDK, LangChain); manager pattern (OpenAI Agents
-SDK multi-agent page); sub_agents, transfer_to_agent, AgentTool (ADK; not opened); group chat,
-conversation-driven (AutoGen); crew (CrewAI; not opened); small, focused agents (12-Factor
-Agents, not opened). Not aliases: "routines" (the Swarm README does not define the term; it
+SDK multi-agent page); Agent-as-a-Tool, sub-agent (ADK function-tools page, verified; `transfer_to_agent` not
+verified); group chat, conversation-driven (AutoGen); crew (CrewAI; not verified, do not ship);
+small, focused agents (12-Factor Agents; not verified, do not ship). Umbrella terms (multi-agent
+systems, MAS) are kept apart from specific mechanisms (handoffs, Agent-as-a-Tool). The Gulli
+canon check for this chapter was not run and is recorded as skipped. Not aliases: "routines" (the Swarm README does not define the term; it
 defines agents and handoffs), "coordination tax", "agent-to-agent" (9.3's protocol subject).
 Author sign-off needed before any alias ships.
 
@@ -152,8 +170,8 @@ plainly.
 
 ## Named-idea candidates
 
-- "Coordination tax" is not ours; the researcher brief attributes it to Gulli and Nawalgaria,
-  *Building AI Agents* (2026). Attribute if used, or avoid.
+- "Coordination tax": struck. No verified primary passage attributes it, so it is neither
+  attributed nor used.
 - None forced; the author may strike all.
 
 ## Carrier
@@ -183,9 +201,8 @@ Anthropic's report), not with agent count.
 
 ## Code seam
 
-Likely NONE. Optional: a small offline `listing-studio` example contrasting an agent called as
-a tool with a handoff, only if the author wants runnable code; otherwise the chapter is prose
-plus one diagram.
+NONE. The chapter is prose plus one diagram. The untested illustrative loop was removed
+post-draft (the template allows only tested, anchored code); the turn loop is described in prose.
 
 ## Open questions for the author
 
@@ -250,17 +267,18 @@ One line per finding. Sources re-checked on 2026-11-28 against the Kim et al. v3
 14. "Established because two libraries ship it": fixed; the rationale is now that the shape is tool use and leaves conversation ownership unchanged (see prose critic 2).
 15. "amplified relative to what": fixed; "relative to a single agent" added.
 16. Refund routed to a human looked like a design flaw: fixed; step now transfers back to billing as a counted hop carrying a new finding, with the cap sending a third transfer to a person.
-17. Build test, no framework-free sketch and no payload shape: fixed; illustrative loop added (transfer, hop cap, bounce check, filter, next owner, structured refusal) and a concrete payload in the trace. Labeled illustrative and untested; no companion code, per ruling 2.
+17. Build test, no framework-free sketch and no payload shape: fixed; illustrative loop added (transfer, hop cap, bounce check, filter, next owner, structured refusal) and a concrete payload in the trace. Labeled illustrative and untested; no companion code, per ruling 2. Superseded post-draft: the
+   listing was removed and the trace's cap set to two transfers.
 18. "1.6", "3.3" bare numbers: rejected for in-text cross-references that are links with titles on first use; bare numbers after first use follow the book's convention.
 19. Agent-teams enable step not given: rejected; out of scope, the footnote links the page.
 
 **Fact-checker**
 
-1. AutoGen COLM 2024 venue: softened; venue dropped, cited as arXiv 2023, group chat attributed to the paper body.
-2. MAST NeurIPS 2025 venue: softened; venue dropped, cited as arXiv 2025 with the three categories.
+1. AutoGen COLM 2024 venue: softened; venue dropped, cited as arXiv 2023, group chat attributed to the paper body. Superseded post-draft: resolved against primary sources.
+2. MAST NeurIPS 2025 venue: softened; venue dropped, cited as arXiv 2025 with the three categories. Superseded post-draft: resolved against primary sources.
 3. -70.0% benchmark: verified (paper intro: "sequential planning under independent coordination"); prose and footnote now name the architecture for both +80.8% (centralized) and -70.0% (independent), and the matched budgets.
-4. 7.8x decentralized and "Table 5": softened; only seen in a model-extracted summary, not verbatim, so both cut. Footnote now says the paper reports other architectures' figures.
-5. "Regression not significant": softened; not confirmed verbatim, so the specific claim is cut and the body says the amplification is a pattern that does not prove a cause.
+4. 7.8x decentralized and "Table 5": softened; only seen in a model-extracted summary, not verbatim, so both cut. Footnote now says the paper reports other architectures' figures. Superseded post-draft: resolved against primary sources.
+5. "Regression not significant": softened; not confirmed verbatim, so the specific claim is cut and the body says the amplification is a pattern that does not prove a cause. Superseded post-draft: resolved against primary sources.
 6. "Number of agents did not predict": softened; replaced with the authors' verbatim conclusion (architecture-task alignment, not number of agents, determines success).
 7. Line 33 libraries claim unfootnoted: fixed; markers added.
 8. Established verdicts rest on vendor docs: fixed in rationale (tool use, not availability); verdicts kept per ruling 1, flagged for the author.
@@ -301,3 +319,54 @@ One line per finding. Sources re-checked on 2026-11-28 against the Kim et al. v3
 13. Attention cost missing: fixed; one clause with a link to 1.5.
 14. Absolutes: fixed; "A filtered handoff drops context", postmortem header narrowed.
 15. Source apparatus unfinished: fixed-modified; trace labeled illustrative, Cognition URL in the chapter; unopened alias sources stay flagged rather than resolved.
+
+## Second-engine review (post-draft)
+
+An independent review of the finished chapter, map and code, triaged on 2026-11-28 against the
+primary sources: Kim et al. v3 full text, the OpenAI Agents SDK Handoffs page, the LangChain
+multi-agent and handoffs pages, the Claude Code agent-teams page, the AutoGen paper, the OWASP
+agentic risk listing, the NeurIPS 2025 proceedings, the Microsoft Research publication record,
+and the ADK function-tools page.
+
+1. Untested Python listing and trace off by one (blocker): accepted. The listing was removed,
+   since the chapter template allows only tested, anchored code and ruling 2 sets code to none;
+   the turn loop stays as one prose sentence. The cap is now stated as two transfers, which the
+   trace matches. No code work follows.
+2. Worker-failure contract missing: accepted-modified. Added a typed error back to the calling
+   agent (which decides to retry, answer without, or escalate) and a failed-receiver rule. Added
+   the verified SDK detail that returning from `on_handoff` lets the transfer proceed; refusal
+   means raising or `is_enabled`.
+3. 17.2x misdescribed: accepted. The chapter now names it trace-level error amplification,
+   separate from task-level error rates and not an error-rate multiplier, with the regression's
+   non-significant main effect. The footnote gives Tables 4 and 5 in place of "read the full
+   text".
+4. Triggers presented as an evidence-backed test: accepted-modified. Triggers relabeled as the
+   book's rule of thumb, "cannot hold" widened to context or tools one agent handles badly, and a
+   try-one-agent-first line added with LangChain's dynamic-tools note. The replacement thesis and
+   a new opener were rejected again: the chapter's argument is the three triggers, and the opener
+   leads on the measured spread.
+5. Control transfer conflated with state: accepted-modified. Added that LangChain builds a
+   handoff as one agent with changing prompt and tools and recommends it for most cases; the
+   carrier no longer says handoffs lose shared state; the diagram alt text marks the bottom row
+   as the handoff case. The SVG itself is unchanged.
+6. Established verdict circular: accepted. Established now attaches to the call-and-return
+   interface only; read-only context isolation is downgraded to Emerging; the lens line and the
+   maturity summary match. Flagged for the author.
+7. "Nobody has published a measurement" too broad: accepted. Narrowed to customer-facing work;
+   the AutoGen 12-task pilot is named; the customer restriction is stated as the book's
+   recommendation.
+8. Confused-deputy claim uncited: accepted-modified. OWASP ASI03 and ASI07 cited from the
+   primary listing page; the confused-deputy phrase is kept as the book's gloss because the
+   OWASP excerpt does not use it. Added that authority comes from trusted application state and
+   the receiver's permissions, not message shape.
+9. Repeats 3.3 material: accepted. Token multiples, MAST categories and the spawning quote
+   replaced by links to 3.3; the Cognition point is kept, applied to handoffs.
+10. Alias sweep unfinished, attributed named phrase: accepted-modified. ADK verified and the
+    equivalence corrected; unopened entries marked "do not ship"; the Gulli check recorded as
+    skipped; "coordination tax" struck.
+11. Superseded assertions in the map body: accepted. Mental model, items 5 and 8 reconciled.
+12. Venues dropped instead of verified: accepted. AutoGen COLM 2024 and MAST NeurIPS 2025
+    Datasets and Benchmarks Track confirmed and added to the footnotes; the earlier log entries
+    are marked superseded.
+
+Not done: no edit to the part index, to any shipped chapter, or to the SVG.
