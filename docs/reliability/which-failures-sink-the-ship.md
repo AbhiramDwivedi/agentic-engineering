@@ -8,9 +8,9 @@
 
 A timeout tells you when you stopped waiting. It tells you nothing about whether the other side finished the work, and in an agent the other side is often a tool that writes something.
 
-Take a repricing agent, an autonomous loop that watches competitor prices and adjusts a catalog within the merchant's rules. It decides to set the Aldsworth sit-stand desk to $399 and calls its `set_price` tool. The tool writes the new `price_cents` and then its reply arrives late, so the agent's call to it times out. Two things now want to send that call again. Your retry wrapper sees a timeout, which both vendor SDKs retry by default,[^1][^7] and replays it. And if the error reaches the model, the model reads that `set_price` failed and, reasonably, calls it again. Each replay is a second write to a price that was already set, and if a merchandiser, the person who manages the catalog, corrected the price by hand in the meantime, her edit is overwritten by a decision the agent made a minute ago.
+Take a repricing agent, an autonomous loop that watches competitor prices and adjusts a catalog within the merchant's rules. It decides to set the Aldsworth sit-stand desk to $399 and calls its `set_price` tool. The tool writes the new `price_cents` and then its reply arrives late, so the agent's call to it times out. Two things now want to send that call again. The retry wrapper around your tools sees a timeout and replays it. And if the error reaches the model, the model reads that `set_price` failed and, reasonably, calls it again. Each replay is a second write to a price that was already set, and if a merchandiser, the person who manages the catalog, corrected the price by hand in the meantime, her edit is overwritten by a decision the agent made a minute ago.
 
-Retry logic is old engineering, but three things make it easier to get wrong in an agent. The vendor SDK already retries a failed call before your code sees the error, so a loop you add on top multiplies attempts instead of adding to them: three attempts in each of two layers is nine calls. One status code can mean opposite things: Anthropic's API returns a 429 for a rate limit, which a short wait fixes, and also for a monthly spend cap, which no wait inside a run will fix.[^1] And some of the calls that time out are tool calls with side effects, which the model itself may decide to replay.
+Retry logic is old engineering, but three things make it easier to get wrong in an agent. The vendor SDK already retries a failed model call before your code sees the error,[^1][^7] so a loop you add on top multiplies attempts instead of adding to them: three attempts in each of two layers is nine calls. One status code can mean opposite things: Anthropic's API returns a 429 for a rate limit, which a short wait fixes, and also for a monthly spend cap, which no wait inside a run will fix.[^1] And some of the calls that time out are tool calls with side effects, which the model itself may decide to replay.
 
 The fix has two parts. Every write carries an idempotency key, a unique ID for one intended action that lets the receiver recognise a repeat and return the first result. And every failure is classified first. A transient failure is retried with backoff inside a budget, a timeout only when the call is safe to replay. When the retries run out, the call moves to the next rung of a fallback chain, an ordered list of models, and the answer is labelled degraded. A terminal failure stops the run and says why.
 
@@ -27,7 +27,7 @@ The counter-trigger: a single read-only call, behind a user who can press the bu
 
 Retry and graceful degradation is the code wrapped around every call that can fail, deciding per failure among three answers. **Retry**: the failure is transient, and the same call may succeed after a wait. **Fall back**: the retries ran out, and another model might still answer. **Stop**: the failure is terminal, because resending the same call will not change the outcome.
 
-![A failed call enters a classifier in your code. Transient failures (408, a 429 rate limit, 5xx, 529, or a timeout on a call that is safe to replay) wait with jittered backoff and loop back to the same call, inside a budget. When those retries are spent, the call falls back one rung to the next model, and the answer is marked degraded. Terminal failures (400, 401, 403, 404, 413, any spend cap, a refusal, max_tokens, context overflow) go straight to a clear error. Every box is your code; the model decides nothing here.](which-failures-sink-the-ship-classify.svg)
+![A failed call enters a classifier in your code. Transient failures (408, a 429 rate limit, 5xx, 529, or a timeout or dropped connection on a call that is safe to replay) wait with jittered backoff and loop back to the same call, inside a budget. When those retries are spent, the call falls back one rung to the next model, and the answer is marked degraded. Terminal failures (400, 401, 403, 404, 413, any spend cap, a refusal, max_tokens, context overflow) go straight to a clear error. Every box is your code; the model makes none of these choices.](which-failures-sink-the-ship-classify.svg)
 
 The transient set is the familiar one, plus connection failures; Anthropic's 529 `overloaded_error` has an OpenAI counterpart in a 503 "Model temporarily overloaded".[^1][^2] A spend cap is terminal whatever its status code. Some failures arrive with a 200. A refusal, or a response cut off at `max_tokens`, comes back the same way if you resend the identical request, so both are terminal for a plain retry. The remedies Anthropic documents are different requests: a higher `max_tokens` or a continuation for the cut-off, and for most refusals a retry on another Claude model.[^14] Whether your application takes that refusal fallback is a policy decision for 4.4 Guardrails & Safety; shopping a refusal around until some model complies defeats the check that refused. Context overflow, a request longer than the model's context window, stops here too, because the rungs below are smaller models whose windows are no larger. Shrink the context and resubmit (see 5.4 Compaction).
 
@@ -46,7 +46,7 @@ Start with the classifier and the error it reads. `ProviderError` is what your a
 class ProviderError(Exception):
     """What a provider adapter raises, on an error status or on a 200 it cannot use."""
     code: int | str  # HTTP status, or the stop reason on a 200 ("max_tokens")
-    kind: str = ""  # provider error type, e.g. "rate_limit_error", "timeout"
+    kind: str = ""  # provider error type, e.g. "rate_limit_error", "timeout", "connection"
     detail: str = ""  # provider error code, e.g. "credit_balance_exhausted"
     retry_after: float | None = None  # seconds, from the retry-after header
 
@@ -65,7 +65,7 @@ def classify(err: ProviderError, idempotent: bool = True) -> str:
     # A 429 has two meanings: a rate limit passes, a spend cap does not.
     if err.kind == "insufficient_quota" or err.detail in SPEND_CAPS:
         return TERMINAL
-    if err.kind == "timeout":
+    if err.kind in ("timeout", "connection"):
         # Unknown outcome: replay only a call that is safe to repeat.
         return TRANSIENT if idempotent else TERMINAL
     if err.code in (408, 429, 500, 502, 503, 504, 529):
@@ -124,7 +124,7 @@ def call_with_retry(
     raise AssertionError("unreachable")
 ```
 
-Four rules live in that loop. The wait uses full jitter, a random time between zero and the capped exponential, so that a thousand clients that failed together do not retry together.[^13] A `retry-after` header from the server wins over the computed wait, used exactly as given. The budget counts retries against every call that passes through it. The 10% is Cuervo's per-client rule from the SRE book: retry only while retries stay below 10% of requests.[^3] The floor of three is the listing's own choice, so that a quiet client can still retry. When the budget is spent the error goes straight up, so in an outage the client sheds load instead of multiplying it. The listing's counter never resets; a production budget counts over time, like the SRE book's example of 60 retries per minute per process.[^4] Last, one deadline covers all the attempts and waits on a rung, in place of a fresh timeout per attempt, after the SRE book's deadline propagation.[^4] It bounds the waiting only. Each attempt's own timeout stays with the HTTP client, and the fallback chain starts a fresh deadline on each rung, so a deadline for the whole run has to be passed down by the caller.
+Four rules live in that loop. The wait uses full jitter, a random time between zero and the capped exponential, so that a thousand clients that failed together do not retry together.[^13] A `retry-after` header from the server wins over the computed wait, used exactly as given. The budget counts retries against every call that passes through it. The 10% is Cuervo's per-client rule from the SRE book: retry only while retries stay below 10% of requests.[^3] The floor of three is the listing's own choice, so that a quiet client can still retry. When the budget is spent the error goes straight up, so in an outage the client sheds load instead of multiplying it. In the chain below, a spent budget still lets each lower rung make one attempt, with no retries. The listing's counter never resets; a production budget counts over time, like the SRE book's example of 60 retries per minute per process.[^4] Last, one deadline covers all the attempts and waits on a rung, in place of a fresh timeout per attempt, after the SRE book's deadline propagation.[^4] It bounds the waiting only. Each attempt's own timeout stays with the HTTP client, and the fallback chain starts a fresh deadline on each rung, so a deadline for the whole run has to be passed down by the caller.
 
 In the tests, a `retry_after` of 7.0 produces a sleep of exactly 7.0 seconds; one that would overshoot the 30-second deadline raises after a single call. A spend-cap 429 is one call, with no retry and no fallback. A timed-out write with no key is one call. Ten failing calls through one budget get exactly three retries.
 
@@ -137,13 +137,15 @@ def answer_with_fallback(
     budget: RetryBudget,
     **retry_kwargs,
 ) -> Answer:
+    if not chain:
+        raise ValueError("empty fallback chain")
     last: ProviderError | None = None
     for i, (model, call) in enumerate(chain):
         try:
             text = call_with_retry(lambda: call(prompt), budget, **retry_kwargs)
             return Answer(text, model, degraded=i > 0)
         except ProviderError as err:
-            if classify(err) == TERMINAL:
+            if classify(err, retry_kwargs.get("idempotent", True)) == TERMINAL:
                 raise  # terminal: stop, do not shop the call around
             last = err  # retries spent: try the next rung
     raise last  # every rung failed: stop and say so
@@ -157,7 +159,7 @@ One answer through a two-rung chain, with the primary model overloaded:
 4. The error is not terminal, so the chain moves to the second rung, a smaller model from the same provider.
 5. The smaller model answers. The result comes back as `Answer(text, model, degraded=True)`.
 
-A spend cap at step 1 would have ended the run there, because another rung bills the same account. The ladder can extend past models: a cached or templated answer, then queueing the request and telling the user when to expect it, then a clear failure. Every rung below the first sets `degraded`, and the interface shows it: when the shopper assistant, the storefront's chat agent, answers from a smaller model, the shopper should be able to tell.
+A spend cap at step 1 would have ended the run there, because another rung bills the same account. The ladder can extend past models: a cached or templated answer, then queueing the request and telling the user when to expect it, then a clear failure. Those rungs bill nothing, so a spend cap could reasonably step down to them; the listing stops on any terminal error instead. Every rung below the first sets `degraded`, and the interface shows it: when the shopper assistant, the storefront's chat agent, answers from a smaller model, the shopper should be able to tell.
 
 For the duplicate write, the repricer's `set_price` tool takes a key built from the run and the step, so every replay of the same step carries the same key:
 
@@ -167,22 +169,22 @@ class IdempotentTool:
         self.store = store
         self.seen: dict[str, str] = {}  # key -> first result, replayed after
 
-    def set_price(self, run_id: str, step: int, sku: str, price_cents: int) -> str:
+    def set_price(self, run_id: str, step: int, supplier_sku: str, price_cents: int) -> str:
         key = f"{run_id}:{step}"  # same run and step, same key, on every replay
         if key in self.seen:
             return self.seen[key]  # the write already ran; return its result
-        self.store.set_price(sku, price_cents)
-        self.seen[key] = f"{sku} set to {price_cents}"
+        self.store.set_price(supplier_sku, price_cents)
+        self.seen[key] = f"{supplier_sku} set to {price_cents}"
         return self.seen[key]
 ```
 
 In the test, a call and its replay return the same string and the store records one write; a new step makes a second write. The tool records the key after the store returns, so it covers a write that landed while its reply was lost. It is a sketch. The check and the write are separate steps, so two concurrent calls with one key can both write; a key reused with a different price returns the old result; and an in-memory dict is lost on restart. A real key travels down to whatever commits the write and is kept there durably. Stripe's API is the shape: the server saves the first response to an `Idempotency-Key`, including a 500, replays it to any retry with that key, returns an error if a retry's parameters differ, and may prune keys once they are 24 hours old.[^6]
 
-That leaves the second replay, the model's. A tool failure that code can fix, a timeout or a dropped connection, should be retried in code with the same key, so the model never sees it. If the timeout does reach the model, its re-call is a new step with a new key, because the agent loop counts the steps, and the test shows that makes a second write. So the error has to say the write may already have landed and the model should check before trying again. A failure only the model can fix, such as a SKU that does not exist, goes to the model as a short error it can act on. Anthropic marks a failed tool call with `is_error: true` on the tool result, and the Model Context Protocol (MCP) uses `isError`.[^8][^9] Each error costs context, so cap the model's attempts. The 12-Factor Agents guide suggests escalating to a person after a run of consecutive errors on one tool, about three in its example, and Anthropic's tool docs advise limiting how many retries the loop allows.[^10][^8]
+That leaves the second replay, the model's. A tool failure that code can fix, a timeout or a dropped connection, should be retried in code with the same key, so the model never sees it. If the timeout does reach the model, its re-call is a new step with a new key, because the agent loop counts the steps, and the test shows that makes a second write. So the error has to say the write may already have landed and the model should check before trying again. A failure only the model can fix, such as a SKU that does not exist, goes to the model as a short error it can act on, with any stack trace stripped. Anthropic marks a failed tool call with `is_error: true` on the tool result, and the Model Context Protocol (MCP) uses `isError`.[^8][^9] OpenAI's Responses API has no flag, so the error goes in the text of the `function_call_output`.[^15] Each error costs context, so cap the model's attempts. The 12-Factor Agents guide suggests escalating to a person after a run of consecutive errors on one tool, about three in its example, and Anthropic's tool docs advise limiting how many retries the loop allows.[^10][^8]
 
 #### Wiring it to a provider
 
-The OpenAI Python SDK retries connection errors, 408, 409, 429 and 5xx twice by default with a short exponential backoff, and times out after ten minutes; `max_retries` changes the count and 0 turns retries off.[^7] Anthropic's SDK retries the same statuses and follows the server's `x-should-retry` header when it sends one.[^1] LangGraph's `RetryPolicy`, which you attach to a node, defaults to three attempts with jitter on.[^11] Give a node that policy on top of the OpenAI defaults and it makes up to 3 x 3 = 9 calls, and the SRE book shows three layers of four attempts each reaching 64 calls at the bottom for one request.[^4]
+The OpenAI Python SDK retries connection errors, 408, 409, 429 and 5xx twice by default with a short exponential backoff, and times out after ten minutes; `max_retries` changes the count and 0 turns retries off.[^7] Timeouts are retried too, so a hung call can hold a worker for three ten-minute attempts before your code sees an error. Anthropic's SDK retries the same statuses and follows the server's `x-should-retry` header when it sends one.[^1] LangGraph's `RetryPolicy`, which you attach to a node, defaults to three attempts with jitter on.[^11] Its default `retry_on` reads status codes only from `httpx` and `requests` errors and retries any exception it does not recognise, so an OpenAI SDK 401 is retried like a 503.[^16] Give a node that policy on top of the OpenAI defaults and it makes up to 3 x 3 = 9 calls, and the SRE book shows three layers of four attempts each reaching 64 calls at the bottom for one request.[^4]
 
 One layer owns retry. If you use `call_with_retry`, construct the client with `max_retries=0` and give the framework no retry policy. The adapter then carries the server's retry headers through, as Anthropic asks of any client that retries without its SDK: `retry-after` into `retry_after`, and an `x-should-retry: false` into an error the classifier stops on, such as `code="no_retry"`.[^1] If you would rather keep the SDK's retries, delete the wrapper and keep the rest: the classifier, the fallback chain, the budget and the keys.
 
@@ -196,7 +198,7 @@ One layer owns retry. If you use `call_with_retry`, construct the client with `m
 
 4. **Retrying into an outage.** When a provider is down, clients retrying in lockstep keep it down. A circuit breaker stops calling after repeated failures, then lets a trial call through after a pause: closed, open, half-open.[^12] Keep one per provider or per model. A breaker held in one process does not share state with other workers, and at low volume a handful of failures can trip it on noise.
 
-5. **"Self-healing" with no bound.** Feeding every error back to the model and letting it try again looks like self-healing. Without a cap it spends tokens on a failure no reasoning will fix, such as a spend cap or a missing permission. The classifier is the cheap way to make sure the model only sees errors it could act on. Retrying a failure without asking whether it could succeed is listed in the [Anti-Patterns Catalog](../catalogs/anti-patterns.md).
+5. **"Self-healing" with no bound.** Feeding every error back to the model and letting it try again looks like self-healing. Without a cap it spends tokens on a failure no reasoning will fix, such as a spend cap or a missing permission. The classifier is the cheap way to make sure the model only sees errors it could act on.
 
 ## In short
 
@@ -218,8 +220,10 @@ Retry only what could succeed. Put the classifier in front of every model and to
 [^10]: HumanLayer, "Factor 9: Compact errors into context window," *12-Factor Agents*. <https://github.com/humanlayer/12-factor-agents/blob/main/content/factor-09-compact-errors.md>
 [^11]: LangGraph, `RetryPolicy` in `langgraph/types.py` (source). <https://github.com/langchain-ai/langgraph/blob/main/libs/langgraph/langgraph/types.py>
 [^12]: Fowler, M., "Circuit Breaker" (6 March 2014). <https://martinfowler.com/bliki/CircuitBreaker.html>
-[^13]: Brooker, M., "Exponential Backoff And Jitter," AWS Architecture Blog (2015). <https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/>
+[^13]: Brooker, M., "Exponential Backoff And Jitter," AWS Architecture Blog (4 March 2015). <https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/>
 [^14]: Anthropic, "Stop reasons and fallback." <https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons>
+[^15]: OpenAI, "Create a model response," API reference (`function_call_output` input item). <https://developers.openai.com/api/reference/resources/responses/methods/create>
+[^16]: LangGraph, `default_retry_on` in `langgraph/_internal/_retry.py` (source). <https://github.com/langchain-ai/langgraph/blob/main/libs/langgraph/langgraph/_internal/_retry.py>
 
 ## See also
 
@@ -228,5 +232,7 @@ Retry only what could succeed. Put the classifier in front of every model and to
 - 4.3 Human-in-the-Loop, for where an escalated error goes when the model's attempts run out.
 - 8.7 Deployment & Runtimes, for supervisors that restart what this chapter could not save.
 - 2.5 The Agent Loop and 2.6 The Harness, for what the model does with an error.
+- 3.7 The Outer Loop, for retrying an answer that came back and failed a check.
+- 7.3 Checkpointing, for resuming a run after the process dies.
 - 7.2 Observer, for seeing degraded answers and tripped breakers in production.
 - 8.4 Controlling Cost, for pricing the fallback rungs.

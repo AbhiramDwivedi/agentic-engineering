@@ -9,7 +9,7 @@ from dataclasses import dataclass
 class ProviderError(Exception):
     """What a provider adapter raises, on an error status or on a 200 it cannot use."""
     code: int | str  # HTTP status, or the stop reason on a 200 ("max_tokens")
-    kind: str = ""  # provider error type, e.g. "rate_limit_error", "timeout"
+    kind: str = ""  # provider error type, e.g. "rate_limit_error", "timeout", "connection"
     detail: str = ""  # provider error code, e.g. "credit_balance_exhausted"
     retry_after: float | None = None  # seconds, from the retry-after header
 
@@ -28,7 +28,7 @@ def classify(err: ProviderError, idempotent: bool = True) -> str:
     # A 429 has two meanings: a rate limit passes, a spend cap does not.
     if err.kind == "insufficient_quota" or err.detail in SPEND_CAPS:
         return TERMINAL
-    if err.kind == "timeout":
+    if err.kind in ("timeout", "connection"):
         # Unknown outcome: replay only a call that is safe to repeat.
         return TRANSIENT if idempotent else TERMINAL
     if err.code in (408, 429, 500, 502, 503, 504, 529):

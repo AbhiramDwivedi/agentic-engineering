@@ -22,13 +22,15 @@ def answer_with_fallback(
     budget: RetryBudget,
     **retry_kwargs,
 ) -> Answer:
+    if not chain:
+        raise ValueError("empty fallback chain")
     last: ProviderError | None = None
     for i, (model, call) in enumerate(chain):
         try:
             text = call_with_retry(lambda: call(prompt), budget, **retry_kwargs)
             return Answer(text, model, degraded=i > 0)
         except ProviderError as err:
-            if classify(err) == TERMINAL:
+            if classify(err, retry_kwargs.get("idempotent", True)) == TERMINAL:
                 raise  # terminal: stop, do not shop the call around
             last = err  # retries spent: try the next rung
     raise last  # every rung failed: stop and say so

@@ -104,6 +104,7 @@ def test_fallback_not_taken_on_terminal():
     with pytest.raises(ProviderError):
         answer_with_fallback("p", [("big", big), ("small", small)], RetryBudget(), **kw([]))
     assert small.calls == 0
+    assert big.calls == 1
 
 
 def test_all_rungs_fail_raises():
@@ -115,8 +116,39 @@ def test_all_rungs_fail_raises():
 def test_replayed_write_does_not_duplicate():
     store = PriceStore()
     tool = IdempotentTool(store)
-    first = tool.set_price("run-1", 6, "SKU-1", 1999)
-    replay = tool.set_price("run-1", 6, "SKU-1", 1999)  # timed out, so the run replays it
+    first = tool.set_price("run-1", 6, "SKU-1", 39900)
+    replay = tool.set_price("run-1", 6, "SKU-1", 39900)  # timed out, so the run replays it
     assert first == replay and store.writes == 1
-    tool.set_price("run-1", 7, "SKU-1", 2099)
+    tool.set_price("run-1", 7, "SKU-1", 41900)
     assert store.writes == 2
+
+
+def test_connection_error_follows_idempotency():
+    assert classify(ProviderError(0, "connection")) == TRANSIENT
+    assert classify(ProviderError(0, "connection"), idempotent=False) == TERMINAL
+    flaky = Flaky([ProviderError(0, "connection")])
+    assert call_with_retry(lambda: flaky(), RetryBudget(), **kw([])) == "ok"
+    assert flaky.calls == 2
+
+
+def test_keyless_timeout_is_not_shopped_to_next_rung():
+    first = Flaky([ProviderError(0, "timeout")] * 9)
+    second = Flaky([], "x")
+    with pytest.raises(ProviderError):
+        answer_with_fallback("p", [("a", first), ("b", second)], RetryBudget(),
+                             idempotent=False, **kw([]))
+    assert (first.calls, second.calls) == (1, 0)
+
+
+def test_empty_chain_raises_value_error():
+    with pytest.raises(ValueError):
+        answer_with_fallback("p", [], RetryBudget())
+
+
+def test_spent_budget_still_lets_each_rung_try_once():
+    budget = RetryBudget()
+    budget.retries = 3
+    a, b = Flaky([ProviderError(503)] * 9), Flaky([ProviderError(503)] * 9)
+    with pytest.raises(ProviderError):
+        answer_with_fallback("p", [("a", a), ("b", b)], budget, **kw([]))
+    assert (a.calls, b.calls, budget.retries) == (1, 1, 3)

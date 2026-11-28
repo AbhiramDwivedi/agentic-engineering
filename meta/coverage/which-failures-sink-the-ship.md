@@ -7,16 +7,15 @@
 > writeups beyond one 12-Factor Agents cite, incidents (none with a primary source).
 > **Prose budget:** about 2,200 words (a deflation with one constructive answer, not a survey).
 
-**Thesis (falsifiable):** Unclassified retries do more damage in an agent than in a web service,
-because the SDK already retries under you, one 429 can be a rate limit or a hard spend cap, and
-replaying a timed-out write tool turns a blip into a duplicate action; so classify each failure
-before you retry, fall back, or stop.
+**Thesis (falsifiable):** Classify each failure before you retry, fall back, or stop, because the
+SDK already retries under you, one 429 can be a rate limit or a hard spend cap, and replaying a
+timed-out write tool turns a blip into a duplicate action.
 
 ## Mental model
 
 The "your code decides" half of the litmus: old engineering with a model in the slot. Every failure
-is transient (retry with backoff, jitter, a budget), recoverable by substitution (cheaper tier,
-second provider), or terminal (stop and say so). Wrong retry amplifies an outage or double-charges;
+is transient (retry with backoff, jitter, a budget; when retries are spent, fall back one rung to
+the next model and label the answer degraded) or terminal (stop and say so). Wrong retry amplifies an outage or double-charges;
 wrong stop turns a blip into an incident.
 
 ## Must-cover
@@ -32,9 +31,13 @@ wrong stop turns a blip into an incident.
 2. **Backoff with full jitter, bounded** `[+]`. Honour `retry-after`; cap attempts and elapsed
    time. **Standard.** (Brooker 2015; SRE ch. 22.)
 3. **What the SDKs already do; one layer owns retry** `[+]`. Anthropic and OpenAI Python SDKs both
-   default to 2 retries (3 total attempts), jittered backoff of about 0.5 to 8 s, `x-should-retry`
-   then `retry-after`, 10-minute timeout. LangGraph `RetryPolicy` (`max_attempts=3`, to re-verify)
-   stacks on top: 3 x 3 = 9 attempts per call out of the box. Pick one owner, set `max_retries`
+   default to 2 retries (3 total attempts). Anthropic's errors page: the SDK follows `x-should-retry`,
+   honours `retry-after`, and otherwise backs off exponentially from 0.5 to 8 s (8 s is the cap,
+   reached only if `max_retries` is raised). openai-python README: "short exponential backoff",
+   timeouts retried, 10-minute default timeout, so a hung call can take three ten-minute attempts.
+   LangGraph `RetryPolicy` (`max_attempts=3`, `jitter=True`, verified in a REPL) stacks on top:
+   3 x 3 = 9 attempts per call out of the box, and its `default_retry_on` reads status codes only
+   from `httpx`/`requests` errors, so an OpenAI SDK 401 is retried (verified). Pick one owner, set `max_retries`
    to match. **Standard.** (SDK docs; SRE ch. 22.)
 4. **Retry budgets and shedding** `[+]`. SRE gives two budgets: ch. 21 (Cuervo) a per-request cap
    of three attempts plus a per-client rule that retries continue only while the retry ratio stays
@@ -43,21 +46,23 @@ wrong stop turns a blip into an incident.
    bill and a write may still commit. Use one end-to-end deadline per run, not independent
    per-call timeouts. A stream can error after a 200 (Anthropic SSE `error` event; OpenAI
    `response.failed` and `response.incomplete`); decide whether to discard partial output.
-   **Standard** (timeouts); **Established** (mid-stream recovery). (Brooker 2019, to open; SRE
-   ch. 22 deadlines; vendor streaming docs.)
+   **Standard** (timeouts); mid-stream recovery carries no verdict (no source beyond the vendor
+   docs). (Brooker 2019, opened: timeouts, backoff with jitter, layer amplification, idempotency,
+   token-bucket retry limits; SRE ch. 22 deadlines; vendor streaming docs.)
 6. **Idempotency of tool side effects** `[+]`. Retrying the model call is safe; replaying a tool
    that ran is not. Two replays: transport retry, and the model re-calling after an error. Key
    derived from run and step, reused on resume. Stripe: key header, first response replayed
    (including cached 500s), keys kept at least 24 hours then reusable. **Standard** (keys);
-   **Established** (for agent tools). (Stripe idempotent requests.)
+   **Emerging** (for agent tools: reasoned, not measured). (Stripe idempotent requests.)
 7. **The litmus boundary** `[+]`. Code retries transport failures silently; a semantic tool
    failure crosses into the model loop as a compact error (`is_error` on Anthropic and MCP
-   `isError`; OpenAI has no flag, only a string in `output`), costing context each time (12-Factor
-   Agents factor 9). The re-call loop belongs to 2.1, 2.5, 2.6. **Established.**
+   `isError`; OpenAI's `function_call_output` has no flag, so the error goes in `output` text),
+   costing context each time. Strip stack traces: 12-Factor Agents factor 9 formats the error
+   rather than passing it raw. The re-call loop belongs to 2.1, 2.5, 2.6. **Established.**
 8. **Degradation ladder and failover** `[+]`. Full agent, smaller same-provider model, cached or
    templated result, queue and tell the user, clear failure. Trigger after retries are spent.
-   Label degraded answers; never substitute silently. Same-provider tier fallback is
-   **Established**; automatic cross-provider failover is **Emerging**: provider wire state
+   Label degraded answers; never substitute silently. Same-provider tier fallback carries no
+   separate verdict (uncited); automatic cross-provider failover is **Emerging**: provider wire state
    (`previous_response_id`, signed thinking blocks) cannot cross, so keep canonical app-owned
    message state (5.1, 7.3), and cache hits are lost. Test the fallback path. Cost-driven
    cascades belong to 8.4, gateways to 8.2.
@@ -70,7 +75,7 @@ wrong stop turns a blip into an incident.
 Verify-and-retry on quality → 3.7 (a verifier crash is a 7.1 failure, not a 3.7 attempt).
 Harness, stop conditions → 2.6; inner loop → 2.5. Resume, replay, dead letters → 7.3.
 Observer → 7.2. Human escalation → 4.3. Compaction → 5.4. Safety failover → 4.4. Gateway → 8.2;
-cost → 8.4. Schema re-ask → 2.2. Supervisors, watchdogs → 8.7. Tool errors → 6.3.
+cost → 8.4. Schema re-ask → 2.2. Supervisors, watchdogs → 8.7. Tool errors → 2.1, 2.5.
 
 ## Out of scope
 
@@ -79,10 +84,10 @@ SDK minutiae beyond defaults; building a gateway; batch API retries.
 ## Maturity summary
 
 Standard: classification, backoff, budgets, timeouts, idempotency keys, breakers, degradation as
-principle. Established: agent-tool idempotency, `is_error` contract, same-provider fallback,
-mid-stream recovery. Emerging: automatic cross-provider failover. **Contested:** unbounded
-"self-healing" model retries, and drop-in failover without per-provider evals. Chapter verdict:
-**Standard**, argued as old practice with a model in the slot.
+principle. Established: the `is_error` contract. Emerging: idempotency keys on agent tools,
+automatic cross-provider failover. Contested: none (unbounded "self-healing" retries and un-evaluated
+failover are anti-patterns no camp defends, taught as Gotchas). Chapter verdict: **Standard**,
+argued as old practice with a model in the slot.
 
 ## Aliases (all need author sign-off)
 
@@ -94,7 +99,9 @@ chapter per alias to be recorded before shipping. "Graceful degradation" vs "gra
 
 ## Reader-verifiable anchors
 
-- In a REPL, `Anthropic().max_retries` and `OpenAI().max_retries` print `2`; `.timeout` shows 600.
+- In a REPL, `OpenAI(api_key="x").max_retries` prints `2` and `.timeout` prints
+  `Timeout(connect=5.0, read=600, ...)` (verified, openai 2.43); `Anthropic(api_key="x")` is the
+  same check. A client built without a key raises before you can read either.
 - LangGraph `RetryPolicy()` prints `max_attempts=3`, `jitter=True`. SDK debug logging shows
   `x-should-retry` and `retry-after` on a real response.
 
@@ -104,8 +111,8 @@ chapter per alias to be recorded before shipping. "Graceful degradation" vs "gra
 
 ## Carrier
 
-Listing Studio step 4 (`write copy`) on the Aldsworth desk carries the timeout case; Repricer
-carries idempotency on `price_cents` writes; the shopper assistant carries the ladder. Examples are
+The Repricer carries the timeout and idempotency case on its `price_cents` write for the
+Aldsworth desk; the shopper assistant carries the ladder. Examples are
 carrier illustrations; no production claims. **Stub fix:** change the stub's `Grounding: production`
 to `research + companion repo` (or `research` if no code ships).
 
@@ -114,10 +121,15 @@ to `research + companion repo` (or `research` if no code ships).
 Anthropic, "Errors" (platform.claude.com/docs/en/api/errors); Anthropic Python SDK and "Handle
 tool calls" docs; OpenAI "Error codes" and openai-python README; Stripe "Idempotent requests";
 Brooker, "Exponential Backoff And Jitter," AWS Architecture Blog, 4 March 2015, and "Timeouts,
-retries, and backoff with jitter," Amazon Builders' Library, 2019 (not opened); Cuervo, "Handling
+retries, and backoff with jitter," Amazon Builders' Library, 5 December 2019 (opened); Cuervo, "Handling
 Overload," ch. 21, and Ulrich, "Addressing Cascading Failures," ch. 22, *Site Reliability
-Engineering* (O'Reilly, 2016); Fowler, "CircuitBreaker," 6 March 2014. Re-open SDK defaults before
-shipping.
+Engineering* (O'Reilly, 2016); Fowler, "Circuit Breaker," 6 March 2014; OpenAI "Create a model
+response" reference (`function_call_output`); LangGraph `_internal/_retry.py` (`default_retry_on`).
+SDK defaults re-opened post-draft (Anthropic errors page, openai-python README).
+
+## Incidents
+
+None found with a primary source; the angle was skipped (see the header).
 
 ## Open questions for the author
 
@@ -234,5 +246,29 @@ Cold reader (CR):
 - CR4 cross-references without links: rejected. Unmerged chapters stay plain text.
 - CR5 companion repo not linked: rejected for now; the meta line names it.
 
-Citations: the full-jitter post is cited with its year only, since the day could not be re-confirmed from the page.
+Citations: the full-jitter post is now cited with its day, 4 March 2015, re-confirmed from the page's publication timestamp.
+
+## Second-engine review (post-draft)
+
+An independent review of the finished chapter, code and map; each finding checked against the primary source.
+
+1. Connection errors terminal in code: accepted. The classifier gets a connection branch in the code fix (transient only when replay-safe), with tests; diagram and alt text updated.
+2. Gotcha cites a missing Anti-Patterns entry: accepted-modified. The sentence is cut; catalog pages are not edited here.
+3. Fallback chain and the budget: accepted-modified. The code fix forwards `idempotent` and makes an empty chain raise. A spent budget still lets each lower rung make one attempt; the prose says so and the behaviour stays an author item (SE6). Non-model rungs on a spend cap get a clarifying clause. Counting retries in the budget's denominator is rejected: SRE ch. 21 tracks the ratio of requests that are retries.
+4. Hook blames vendor SDKs for a tool replay: accepted. The hook names your tool retry wrapper; the SDK citations move to the SDK sentence.
+5. Brooker 2019 unopened: accepted-modified. Opened and verified; the citation stays.
+6. Anthropic SDK source and backoff wording: accepted-modified. The Anthropic errors page documents the SDK's retry set and backoff, so its citation stands; the map now attributes each SDK's defaults separately.
+7. Context economy and OpenAI's tool-error format: accepted-modified. OpenAI's `function_call_output` has no error flag; one sentence added, and errors go to the model with stack traces stripped.
+8. Provider wiring: accepted-modified. The ten-minute timeout retried three times and LangGraph's `default_retry_on` retrying an SDK 401 are stated and cited to source. Per-SDK adapter tabs are an author item.
+9. Map body out of sync: accepted-modified. Mental model, maturity summary, carrier and anchors aligned; Incidents section added. Earlier logs are left as written.
+10. Tool errors routed to 6.3: accepted, now 2.1 and 2.5.
+11. Thesis: accepted-modified. The map thesis drops its comparative claim; the chapter opening is unchanged.
+12. Diagram footer overstated: accepted. It now scopes the claim to transport retries, fallback rungs and hard stops.
+13. Aliases and REPL anchor: accepted-modified. Alias expansion rejected (ruling 5, author item); anchor fixed and run.
+14. Citation details: accepted-modified. Fowler's page title is "Circuit Breaker", kept; the 2015 post's day added.
+15. Code rough edges: accepted-modified. Empty-chain guard and a one-call assertion accepted; the backoff exponent and default RNG rejected (the trace matches the code; no bug).
+16. Tool parameter name: accepted-modified, renamed in the code fix to `supplier_sku`; no new SKU introduced.
+17. Part VII index: accepted-modified, `(planned)` dropped.
+18. See also: accepted-modified, 3.7 and 7.3 added as plain text.
+19. Gloss metaphor: rejected; it echoes the Part VII intro and stays an author item.
 

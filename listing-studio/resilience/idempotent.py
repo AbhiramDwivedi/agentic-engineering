@@ -20,11 +20,11 @@ class IdempotentTool:
         self.store = store
         self.seen: dict[str, str] = {}  # key -> first result, replayed after
 
-    def set_price(self, run_id: str, step: int, sku: str, price_cents: int) -> str:
+    def set_price(self, run_id: str, step: int, supplier_sku: str, price_cents: int) -> str:
         key = f"{run_id}:{step}"  # same run and step, same key, on every replay
         if key in self.seen:
             return self.seen[key]  # the write already ran; return its result
-        self.store.set_price(sku, price_cents)
-        self.seen[key] = f"{sku} set to {price_cents}"
+        self.store.set_price(supplier_sku, price_cents)
+        self.seen[key] = f"{supplier_sku} set to {price_cents}"
         return self.seen[key]
 # --8<-- [end:idempotent]
