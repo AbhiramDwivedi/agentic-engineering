@@ -49,8 +49,9 @@ Ranked. `[+]` = gap in the stub. Maturity per item.
    SIGTERM inside the platform's grace period, capped restarts that end in a page. A healthy
    process can be stuck, so supervise task completion, not only a heartbeat. Use the platform
    supervisor (systemd, Kubernetes, the queue lease) before writing one. *Skip it:* a wedged agent
-   that looks alive, or a restart storm. **Standard** (supervision); **Emerging** (progress-based
-   checks for agents; one vendor contract so far). (Claude Code docs: SIGTERM exits 143 and leaves
+   that looks alive, or a restart storm. **Standard** (supervision); **Emerging** (bespoke per-step
+   progress checks for agents; the one vendor contract found, AgentCore, reports busy versus idle,
+   which is activity, not task progress). (Claude Code docs: SIGTERM exits 143 and leaves
    the turn unfinished; AgentCore `/ping` `Healthy` vs `HealthyBusy`, 15 minute idle
    termination, a blocked ping thread kills a busy agent.) Links 7.1, 7.3, 8.1.
 4. **Durable execution and rollout versioning** `[+]` - the session log lives outside the worker so
@@ -87,16 +88,16 @@ Ranked. `[+]` = gap in the stub. Maturity per item.
    Agents, each a Durable Object). Define the agent once and version it; a session per run, never an
    agent per request. What stays yours: retention (Managed Agents sessions persist until deleted and
    are not eligible for ZDR except self-hosted, nor for HIPAA at all; OpenAI background mode stores
-   about 10 minutes to disk even with `store: false`), per-run budgets, identity, and a schedule that
+   about 10 minutes to disk on the default completion window, even with `store: false`), per-run budgets, identity, and a schedule that
    pauses itself on a retired model. Mechanics -> 8.4, 8.5, 8.6. *Skip it:* rebuild a platform, or
-   adopt one blind. **Standard** (the responsibility split); **Emerging** (the platforms; stamp
-   "Last reviewed"); **Contested** (any claim that hosting removes the need for your own guardrails).
+   adopt one blind. **Standard** (the responsibility split, stated per runtime class); **Emerging** (assessed per
+   platform; stamp "Last reviewed").
 8. **Build versus rent, and lock-in** `[+]` - axes: control depth vs operational load, state and
    observability access, data residency (self-hosted sandboxes exist), model portability (AgentCore
    is framework- and model-agnostic; Anthropic's service is Claude-only and beta; the carrier is
    multi-provider LangGraph on Postgres), exit cost (session formats are provider-specific). Write
-   the loop once yourself before renting it; rent where the ops burden is the cost. **Contested**
-   (situational; no neutral evidence base).
+   the loop once yourself before renting it; rent where the ops burden is the cost. Untiered: a situational
+   trade-off, not a disputed claim; no neutral evidence base.
 
 ## Mention-and-link
 
@@ -113,12 +114,13 @@ the one beta header; model choice and evals; sandbox isolation internals.
 ## Maturity summary
 
 - **Standard:** supervision and graceful shutdown, queues with leases and DLQs, cron and webhook
-  triggers, the responsibility split.
+  triggers, the responsibility split (stated per runtime class).
 - **Established:** sync/stream/async rule, at-least-once plus idempotency, durable execution as an
   idea, non-interactive agent CLI runs.
 - **Emerging:** managed agent platforms, agent-specific durable engines, cloud-hosted background
-  sessions, progress-based supervision.
-- **Contested:** build vs rent; "hosting removes the need for guardrails."
+  sessions (each assessed on its own docs), bespoke per-step progress checks.
+- **Contested:** none. Build vs rent is situational, not disputed, and no cited source makes the
+  "hosting removes the need for guardrails" claim.
 
 The stub projection (Established shapes, Emerging platforms) holds for the chapter headline; the
 per-item tiers above refine it. Add background agents to the stub's scope line.
@@ -132,18 +134,24 @@ deployments; durable execution, workflow, activity (Temporal). Google's hosted r
 "Vertex AI Agent Engine", now "Agent Platform Runtime"; confirm before quoting. Dropped
 "always-on agent" (9.1 owns it). "Daemon agent" is informal, no primary source. 12-Factor Agents
 factors on launch/pause/resume and trigger-from-anywhere are candidate aliases, not yet opened.
+Search terms (agent deployment, agent runtime, hosted agent runtime) are kept apart from product
+names (the rest); the chapter's alias line carries only the first two. The sweep is incomplete:
+12-Factor is unopened and Google's current name is unverified.
 
 ## Reader-verifiable anchors
 
 1. `claude -p "..." --output-format json`: read `total_cost_usd` and the exit code; add
-   `--permission-prompts none` and watch denials in `permission_denials`.
+   `--permission-prompts none` (Claude Code v2.1.259 or later) and run with
+   `--output-format stream-json --verbose` to watch denials in `permission_denials`.
 2. Create an OpenAI response with `background: true`, drop the connection, retrieve by id (within
-   the roughly 10 minute window when `store` is false).
+   the roughly 10 minute retention of the default completion window when `store` is false).
 
 ## Incidents
 
-None found for agents specifically (redelivery duplicates, hung workers, restart storms,
-unattended runaway loops). Documented failure modes with vendor-stated causes (AgentCore blocked
+No formal incident report found for agents specifically (redelivery duplicates, hung workers,
+restart storms, unattended runaway loops). Anthropic's managed-agents engineering account does
+document failures of its original single-container design (stuck sessions, a session lost with its
+container); that is an engineering account, not a postmortem. Documented failure modes with vendor-stated causes (AgentCore blocked
 ping thread, a `time_of_last_update` that defeats idle timeout, schedules pausing on retired
 models) are Gotchas, not incidents. Unattended credential and spend failures route to 8.4, 8.5, 9.4.
 
@@ -281,3 +289,30 @@ Cloudflare: developers.cloudflare.com/agents/. OWASP SSRF Prevention Cheat Sheet
 18. Evidence sentence in "What it actually is": cut for budget; the build-or-rent paragraph keeps the scoped version.
 
 **Alias line:** the chapter carries an `Also called:` line that includes "always-on agents", which 9.1 already uses and which the map review dropped. Left at its drafted value and put on the author's checklist rather than decided here.
+
+## Second-engine review (post-draft)
+
+An independent review of the finished chapter, its code and this map raised 16 findings: 11 accepted, 5 accepted-modified, 0 rejected. Each was checked against the companion code or the primary source before it was applied.
+
+1. Lease ownership not protected per attempt (blocker): accepted. `heartbeat` ignores expiry and `complete` checks only the worker name. Fixed in code: a per-claim token passed by value, expiry checks, and tests for an expired renewal and a stale attempt under the same worker name. This reverses Stage 5 cold-reader item 9; the code blocks and trace were re-synced to match.
+2. Heartbeat shows activity, not progress: accepted. A finished step is not task progress, so the chapter adds a step limit and a run deadline or budget. Output judging is pointed to 3.7, and AgentCore is described as busy versus idle. The chapter no longer carries the line "Supervise progress, not liveness", so the named-idea entry above has no sentence to attach to.
+3. Responsibility split contradicts the taxonomy: accepted. Ecosystem now gives each runtime class its own share; Agent Server can be self-hosted, and background mode runs none of your tools.
+4. Compute ceilings missing: accepted. A run must fit the function's timeout or resume across bounded invocations. The Lambda timeout page is cited, with no frozen number.
+5. Cancellation contract missing: accepted-modified. Cancellation is best effort: a queued job is dropped, a running one may finish a step, the terminal status is recorded, and completed effects stand. Checkpointing stays in 7.3.
+6. Recoverability overstated: accepted. The store is labelled an in-memory, single-process simulation with its missing guarantees. The closing claim now requires a durable store and idempotent downstream effects.
+7. At-least-once overstated: accepted. The definition is scoped to accepted jobs and names overlapping attempts. The SQS visibility-timeout page is cited.
+8. Repricer callout reads as implemented: accepted-modified. The callout is softened to "would run" and keeps the present-tense carrier convention elsewhere. No production claim is made.
+9. Harness seam missing: accepted. The definition is separated from the harness (2.6), with a pointer to 2.5.
+10. Verdicts do not follow: accepted-modified, map only. Changes are in Must-cover 3, 7 and 8 and in the Maturity summary:
+    - bespoke progress checks are split from activity checks;
+    - platforms are assessed individually;
+    - build versus rent is left untiered as a situational trade-off;
+    - Contested is now empty.
+
+    The chapter headline stays as ruled in Stage 1.6.
+11. False web-handler contrast: accepted-modified. Both universals are removed, and the Why section now centres on an effect landing before its record.
+12. Retention and CLI qualification: accepted. Retention is scoped to the default completion window. The anchor is now `stream-json --verbose`, with `--permission-prompts` requiring v2.1.259 or later.
+13. Unsupported aliases: accepted-modified. The alias line is cut to its two sourced search terms (agent deployment, agent runtimes), and the incomplete sweep is noted under Aliases. The line stays on the author's checklist.
+14. Diagram timestamps vs tests: accepted. The diagram is labelled as an illustrative clock, and a test that drives its exact sequence is specified for the next step.
+15. Picture over-assigns to the model: accepted. The rounded nodes are relabelled as the model's next action, and the caption and alt text match.
+16. Footnote titles and incident scope: accepted. The SQS and LangChain titles are updated, and Incidents now separates engineering accounts from postmortems.

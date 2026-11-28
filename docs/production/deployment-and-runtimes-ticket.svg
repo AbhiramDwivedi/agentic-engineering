@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 610" width="800" height="610" role="img" aria-labelledby="ttl desc">
 <title id="ttl">The ticket shape: a 30-second lease decides which worker may finish a job</title>
-<desc id="desc">Three serving shapes head the drawing: wait, where the answer comes back in the request; watch, where the run streams to the caller; and ticket, where the caller gets a job id now and the result later. The rest follows one ticket job on a timeline in seconds. The job record, kept outside any worker, shows the job running on worker A with attempts at 1, briefly requeued, running on worker B with attempts at 2, then done with its side effect recorded once. Worker A claims the job at t=0 under a 30-second lease. Its model's loop, drawn as the one rounded node, heartbeats at t=25, which renews the lease to t=55. The loop then hangs on a tool call and stops heartbeating, and the lease lapses at t=55. The supervisor sweeps twice: at t=31 the lease is live and there is nothing to reclaim; at t=56 the lease has lapsed and it requeues the job, attempt 1 of 3. Worker B claims it at t=60 as attempt 2, with a lease to t=90, and completes at t=80, recording the side effect once. Worker A wakes at t=61: its heartbeat returns false and its late complete is rejected. A strip at the bottom shows a job that keeps stalling: attempts 1 and 2 lapse and are requeued, and when attempt 3 lapses the job is marked abandoned and not requeued. Every rectangle is your code; only the model's loop inside a worker is the model's.</desc>
+<desc id="desc">Three serving shapes head the drawing: wait, where the answer comes back in the request; watch, where the run streams to the caller; and ticket, where the caller gets a job id now and the result later. The rest follows one ticket job on a timeline in seconds. The job record, kept outside any worker, shows the job running on worker A with attempts at 1, briefly requeued, running on worker B with attempts at 2, then done with its side effect recorded once. Worker A claims the job at t=0 under a 30-second lease. Its loop, where a rounded node marks the model choosing its next action, heartbeats at t=25, which renews the lease to t=55. The loop then hangs on a tool call and stops heartbeating, and the lease lapses at t=55. The supervisor sweeps twice: at t=31 the lease is live and there is nothing to reclaim; at t=56 the lease has lapsed and it requeues the job, attempt 1 of 3. Worker B claims it at t=60 as attempt 2, with a lease to t=90, and completes at t=80, recording the side effect once. Worker A wakes at t=61: its heartbeat returns false and its late complete is rejected. A strip at the bottom shows a job that keeps stalling: attempts 1 and 2 lapse and are requeued, and when attempt 3 lapses the job is marked abandoned and not requeued. Every rectangle is your code; only the rounded next-action nodes are the model's.</desc>
 <style>
   text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   .h1 { font-size: 19px; font-weight: 700; }
@@ -71,7 +71,7 @@
 <rect class="page-bg" x="0.5" y="0.5" width="799" height="609" rx="8"/>
 
 <text class="h1 txt" x="40" y="38">The lease decides which worker may finish the job.</text>
-<text class="h2 txt-mute" x="40" y="60">Rectangles are your code. The one rounded node, the model's loop, is the only thing the model decides.</text>
+<text class="h2 txt-mute" x="40" y="60">Rectangles are your code. The rounded nodes are the model choosing its next action.</text>
 
 <!-- three serving shapes -->
 <rect class="code-box" x="40" y="78" width="226" height="44" rx="6"/>
@@ -118,7 +118,7 @@
 <rect class="lease" x="200" y="264" width="297" height="24"/>
 <line class="ghost" x1="362" y1="264" x2="362" y2="288"/>
 <rect class="model-box" x="204" y="266" width="212" height="20" rx="10"/>
-<text class="seg-t txt-model" x="310" y="280" text-anchor="middle">model's loop</text>
+<text class="seg-t txt-model" x="310" y="280" text-anchor="middle">next action</text>
 <rect class="model-hung" x="418" y="266" width="76" height="20" rx="10"/>
 <line class="tick" x1="335" y1="258" x2="335" y2="264"/>
 <circle class="dot-code" cx="335" cy="264" r="4"/>
@@ -135,7 +135,7 @@
 <text class="sub txt-code" x="524" y="340">claims at t=60 as attempt 2, lease to 90</text>
 <rect class="lease" x="524" y="348" width="162" height="24"/>
 <rect class="model-box" x="528" y="350" width="104" height="20" rx="10"/>
-<text class="seg-t txt-model" x="580" y="364" text-anchor="middle">model's loop</text>
+<text class="seg-t txt-model" x="580" y="364" text-anchor="middle">next action</text>
 <circle class="dot-ok" cx="632" cy="360" r="5"/>
 <text class="sub txt-ok" x="528" y="388">complete at t=80: side effect recorded once</text>
 
