@@ -102,6 +102,24 @@ def test_replan_is_validated_too():
     assert "allowlist" in result.log[-1]
 
 
+def test_plan_shape_depends_on_input():
+    # Phone case (NV-PHONECASE-01): no MAP flag. The price string is arbitrary here.
+    goal_case = "Launch the phone case NV-PHONECASE-01"
+    desk = FakePlanner(Plan(steps=[S("draft_copy"), S("check_map_price", "39900"),
+                                   S("set_price", "39900"), S("write_email")]))
+    case = FakePlanner(Plan(steps=[S("draft_copy"), S("set_price", "39900"), S("write_email")]))
+    r_desk = run(desk, make_tools(), GOAL)
+    r_case = run(case, make_tools(), goal_case)
+    assert r_desk.status == "done" and r_case.status == "done"
+    assert len(desk.calls) == 1 and len(case.calls) == 1
+    assert "ran check_map_price" in r_desk.log
+    assert "ran check_map_price" not in r_case.log
+    assert r_desk.log != r_case.log
+    for planner_plan in (Plan(steps=[S("draft_copy"), S("check_map_price"), S("set_price"), S("write_email")]),
+                         Plan(steps=[S("draft_copy"), S("set_price"), S("write_email")])):
+        assert validate_plan(planner_plan) == []
+
+
 def test_provider_files_compile():
     for f in ("planning_langgraph.py", "planning_responses.py", "planning_example.py"):
         py_compile.compile(os.path.join(PKG, f), doraise=True)

@@ -200,7 +200,11 @@ gaps against the current stub, which has no argued prose yet.
    floor," not a raw exception — MAP is a minimum advertised price, so the violation to guard
    against is undercutting it, not exceeding it. *Skip it:* a step failure either crashes the whole
    run or is silently swallowed and the plan limps forward on stale assumptions, the general
-   silent-failure anti-pattern this reference already names. **Standard** (the failure-return-
+   silent-failure anti-pattern this reference already names. Two code-owned concerns ride along with
+   any replan: what crosses into the replan prompt costs tokens and attention, so forward compact
+   step summaries rather than raw tool output ([5.4](../knowledge/compaction-and-the-window.md));
+   and a revised plan can repeat a step that already committed a side effect, so code checks new
+   steps against what ran or gives side-effecting tools an idempotency key. **Standard** (the failure-return-
    contract discipline itself, argued from this reference's own 3.1/3.3/3.4 precedent) applied to a
    family that is Established. (LangGraph plan-and-execute tutorial, for the shape of a replan step
    done honestly;[^langgraph-replan] this reference's own prior chapters.)
@@ -215,7 +219,12 @@ gaps against the current stub, which has no argued prose yet.
    it with that qualification every time.[^critical-investigation] The same paper reports markedly
    better results in an "LLM-Modulo" setting, where an external verifier checks the model's proposed
    plan rather than trusting it outright — the direct empirical link to item 4's validation
-   argument.[^critical-investigation] PlanBench (Valmeekam et al., NeurIPS 2023 Datasets and
+   argument.[^critical-investigation] Reasoning models moved the number without settling the
+   question: the same group's o1-preview evaluation reports 97.8% on standard Blocksworld but 52.8%
+   on obfuscated Mystery Blocksworld and 23.63% on larger instances, with no correctness
+   guarantee,[^lrm-planbench] and Shojaee et al. report accuracy collapse past complexity thresholds
+   on scaled puzzles.[^illusion-thinking] The chapter states the o1 figures; the Contested verdict rests on
+   both papers, not on GPT-4 alone. PlanBench (Valmeekam et al., NeurIPS 2023 Datasets and
    Benchmarks track) is the extensible benchmark suite this and related papers build on, designed
    specifically to distinguish genuine planning from retrieval of memorized, planning-flavored
    text.[^planbench] Kambhampati et al.'s "LLM-Modulo Frameworks" (ICML 2024, spotlight) is the
@@ -248,13 +257,13 @@ gaps against the current stub, which has no argued prose yet.
    exposes: an injected instruction that reaches the *planner* rewrites every subsequent step, so
    one poisoned input corrupts an entire remaining sequence rather than one call's output. Name
    EchoLeak, credit it to 4.6 as the general case, and state the narrower planning case explicitly.
-   The published defenses — hard caps on autonomous loops, plan-validation checkpoints, and
-   approval gates on irreversible actions — are items 4 and 5's controls restated from the security
-   side.[^owasp-asi] *Skip it:* a reader treats "the model wrote a bad plan" and "an attacker
+   The controls that answer it (hard caps on autonomous loops, plan-validation checkpoints, and
+   approval gates on irreversible actions) are items 4 and 5's controls, reasoned from the category;
+   the OWASP announcement itself lists no mitigations.[^owasp-asi] *Skip it:* a reader treats "the model wrote a bad plan" and "an attacker
    rewrote the model's goal" as the same failure with the same fix, or assumes this chapter owns an
    incident (EchoLeak) that in fact belongs to a sibling chapter. **Standard** (treating planner
    input as untrusted, capping autonomous loops, gating irreversible actions) applied to a **newly
-   named, Emerging** taxonomy entry, roughly nine months old at this writing. (OWASP GenAI Security
+   named, Emerging** taxonomy entry, announced December 2025. (OWASP GenAI Security
    Project, "Top 10 for Agentic Applications," 2025-12-09;[^owasp-asi] EchoLeak / CVE-2025-32711
    disclosure.[^echoleak])
 
@@ -293,14 +302,14 @@ gaps against the current stub, which has no argued prose yet.
   general principle this chapter's plan artifact is one instance of → [5.1 State, Not
   Memory](../knowledge/state-not-memory.md).
 - **What crosses forward into each step's context as the plan is walked** (curate, don't carry
-  the whole transcript) → [5.4 Compaction](../knowledge/compaction-and-the-window.md).
-- **The repricer's full autonomous loop in depth** — this chapter's carrier illustration, treated
-  at long-horizon scale → [9.1 Long-Running Agents](../frontier/when-you-want-autonomy.md).
+  the whole transcript; every carried token costs both spend and the model's attention) → [5.4 Compaction](../knowledge/compaction-and-the-window.md).
+- **The repricer's full autonomous loop in depth** — the carrier's planning surface (carrier bible
+  §5), treated at long-horizon scale → [9.1 Long-Running Agents](../frontier/when-you-want-autonomy.md).
 - **Framework mechanics** (LangGraph's planner/executor/replanner notebook; Google ADK's
   `PlanReActPlanner`/`BuiltInPlanner`) — verified against current docs for this map, but demoted
   out of must-cover prose per this reference's own precedent (3.4's map demoted its own framework-
-  spellings item the same way): one compact ecosystem paragraph in *How*, plus the Stage-2 code
-  brief, carry this, not a numbered must-cover item.
+  spellings item the same way): one compact ecosystem paragraph in *How*, plus the companion
+  code, carry this, not a numbered must-cover item.
 - **Claude Code, Cursor, and Codex plan modes, and ROADMAP-style plan-file operating patterns, in
   full depth** → [9.6 Coding Agents](../frontier/coding-agents.md).
 - **The general prompt-injection-to-exfiltration chain** (the lethal trifecta: untrusted content, a
@@ -325,13 +334,13 @@ gaps against the current stub, which has no argued prose yet.
   [3.7 The Outer Loop](the-outer-loop.md); this chapter names the replan trigger, 3.7 owns the
   general theory.
 - Building a custom plan-representation DSL or exact LangGraph/ADK API syntax in depth → vendor
-  docs and the Stage-2 code brief; this chapter shows the shape via the multi-provider tabs, not a
+  docs and the companion code; this chapter shows the shape via the multi-provider tabs, not a
   framework tutorial.
 - The human-approval mechanism's UI/UX and escalation depth → [4.3
   Human-in-the-Loop](../craft/human-in-the-loop.md).
 - Full plan-quality evaluation methodology (metric definitions, measurement protocol) → [4.2
   Evaluation](../craft/proving-it-works.md); this chapter names the metrics in one clause.
-- Self-improving loops that rewrite their own planning prompt or strategy (`/grill-me`-style goal
+- Self-improving loops that rewrite their own planning prompt or strategy (structured goal-clarification
   interrogation as a scaffold-mutation technique, evolutionary planning) → [9.7 Self-Improving
   Systems](../frontier/self-improving-systems.md); this chapter's replanning is within-run, not
   across-run learning.
@@ -357,15 +366,19 @@ gaps against the current stub, which has no argued prose yet.
   architecture in production — the strongest evidence this sweep found is research papers (2023),
   a widely copied framework tutorial that actually reconsults every step rather than staying static
   (item 2), and human-approval-gated coding tools whose execution phase, once approved, resumes the
-  ordinary step-by-step loop rather than walking a fixed plan unattended (item 5's Reader-
-  verifiable anchors below); this is real, growing, and short of "documented common use" for the
+  ordinary step-by-step loop rather than walking a fixed plan unattended (the Reader-verifiable
+  anchors section below); this is real, growing, and short of "documented common use" for the
   execution architecture specifically, distinct from the plan-as-artifact claim above. The OWASP
-  Agent Goal Hijack (ASI01) taxonomy entry itself, roughly nine months old at this writing, is
+  Agent Goal Hijack (ASI01) taxonomy entry itself, announced December 2025, is
   likewise Emerging.
 - **Contested:** unscaffolded, autonomous planning correctness — an LLM generating a fully
   executable, correct plan with no external check — as a technique to trust in production
   (Valmeekam et al.'s ~12% benchmark-specific finding); "reasoning models have made explicit
   planning obsolete" as a 2026 claim (item 1's correction).
+
+The chapter states the Established tier in prose (visible, model-written plans in daily tools and
+Anthropic's lead-agent plan) and keeps it out of the Standard sentence; the lens line stays
+three-part, since none of its tiers absorbs that claim.
 
 **Recommended maturity verdict for the chapter as a whole:** a three-part split, one tier richer
 than the two-part precedent [3.3](fan-out.md) and [3.4](evaluator-optimizer.md) used, because the
@@ -385,8 +398,9 @@ True synonyms for this chapter's pattern, each sourced:
   independently."[^anthropic-bea]
 - **plan-and-execute** — LangChain's own term for the agent-framework architecture.[^langchain-plan]
 - **planner-executor** — the shared node-role naming this family's frameworks converge on
-  independently (LangGraph's `plan_step`/`execute_step`/`replan_step`; Google ADK's Plan → Reason →
-  Act → Observe → Replan structure).[^langgraph-replan][^adk-planner]
+  independently (LangGraph's `plan_step`/`execute_step`/`replan_step`).[^langgraph-replan] Google ADK's
+  `PlanReActPlanner` is not an instance: it shapes one agent's output into tagged sections rather
+  than separating planner and executor nodes.[^adk-planner]
 - **task decomposition** — the term the academic decomposition literature uses for a model choosing
   its own subtask split (Khot et al.'s "Decomposed Prompting" explicitly permits a model-generated,
   recursive decomposition, not a human-fixed one); cited jointly with
@@ -406,8 +420,8 @@ as a correction:
 - **goal setting** — Gulli's *Agentic Design Patterns*, ch. 11, "Goal Setting & Monitoring"; only
   the goal-specification half is adjacent to this chapter, and it is closer to
   [4.1](../craft/prompts-are-source-code.md)'s territory than this one's.[^gulli-adp]
-- **Plan-ReAct** — Google ADK's `PlanReActPlanner` class name for its specific Plan → Reason → Act
-  → Observe → Replan structure, a concrete implementation rather than a general synonym for the
+- **Plan-ReAct** — Google ADK's `PlanReActPlanner` class name for a single agent instructed to
+  emit tagged `/*PLANNING*/`, `/*ACTION*/`, `/*REASONING*/` and `/*FINAL_ANSWER*/` sections, a concrete implementation rather than a general synonym for the
   pattern.[^adk-planner]
 - **plan mode** — the daily-tool UI feature name (Claude Code, Cursor); names a human-approval
   workflow built around a visible plan, not the execution architecture this chapter is about (see
@@ -427,8 +441,7 @@ neither tool's post-approval execution phase actually walks a fixed plan unatten
 their ordinary step-by-step tool-calling loop once a human approves.
 
 - **Claude Code's plan mode is a live, checkable restriction, not a description**: entering it
-  (`Shift+Tab` twice, or `/plan`) confines the session to read-only tools — Read, Glob, Grep, LS,
-  WebSearch, WebFetch, Task, AskUserQuestion — and no edit, write, or command-running tool becomes
+  confines the session to read-only tools (the exact keybinding and tool list vary by version) and no edit, write, or command-running tool becomes
   available again until a drafted plan is explicitly approved, which a reader can verify by trying
   to edit a file mid-plan and watching it refuse.[^cc-plan]
 - **Cursor's Plan Mode produces an inspectable, editable artifact, not just a description**:
@@ -436,10 +449,8 @@ their ordinary step-by-step tool-calling loop once a human approves.
   plan file a person can revise line by line before any edit runs — a reader can open that file and
   see exactly what the model proposed.[^cursor-plan]
 
-Community reporting describes a comparable read-only planning mode in OpenAI's Codex CLI; this
-sweep could not confirm the specific mode names, keybindings, or version number against an OpenAI-
-hosted primary source, so it is named here only as a lead for the fact-checker, not cited as a
-verified anchor.
+OpenAI's Codex documentation lists a `/plan` slash command; this map does not describe its mode
+behaviour, and the chapter does not name it.
 
 ## Incidents
 
@@ -512,7 +523,7 @@ and 3.4.[^ial] Security: OWASP GenAI Security Project, "Top 10 for Agentic Appli
 (2025-12-09), ASI01 Agent Goal Hijack, naming EchoLeak.[^owasp-asi] EchoLeak / CVE-2025-32711
 disclosure reporting (Aim Security, 2025).[^echoleak] Practitioner: AutoGPT/BabyAGI planning-
 failure documentation, a maintained case-study collection and contemporary GitHub issue
-reports.[^autogpt-failures] Competitor read (leads only, never quoted as a citation): Gulli &
+reports.[^autogpt-failures] Books and drafts: Gulli &
 Nawalgaria, *Building AI Agents* (2026 public draft), chs. 1, 11, 20, 22.[^gulli2-ch20][^gulli2-ch11][^gulli2-ch22]
 Internal: this reference's own [1.2](../foundations/who-decides.md),
 [1.3](../foundations/workflow-or-agent.md), and 3.1/3.3/3.4 coverage maps, for the litmus, spectrum,
@@ -527,13 +538,12 @@ and two-verdict-lens precedent this map draws on and extends to three tiers.
 > documentation, not a direct fetch of the current API reference page, and they sit in an actively
 > developed framework. The exact current URL for LangGraph's plan-and-execute notebook should be
 > re-confirmed immediately before the chapter ships — this material has already moved and been
-> re-consolidated at least once, and the citation here points to the `main`-branch example path,
-> which can move again. The LLMCompiler latency/cost multipliers and ADaPT's percentage-point gains
+> re-consolidated at least once; the citation here is pinned to a commit. The LLMCompiler latency/cost multipliers and ADaPT's percentage-point gains
 > are each paper's own reported benchmark results, not a vendor-measured production snapshot; cite
 > them as "reported in the paper," not as a general expectation. Valmeekam et al.'s ~12% figure is
 > specific to the paper's chosen classical-planning domains and prompting setup; cite the finding
 > and the qualification, never the number as a universal rate. The OWASP Top 10 for Agentic
-> Applications is roughly nine months old at this writing and under active revision; re-verify the
+> Applications was announced December 2025 and is under active revision; re-verify the
 > exact ASI01 wording and ranking, and the EchoLeak characterization, against the canonical document
 > (not a third-party summary) before the chapter ships. No OpenAI-hosted primary source for Codex
 > CLI's planning-mode behavior was confirmed this sweep; do not cite specific mode names or version
@@ -583,9 +593,9 @@ and two-verdict-lens precedent this map draws on and extends to three tiers.
 - **Incidents — ran**, and the second-reviewer pass corrected a real gap: the first draft's "no
   incident found" line was wrong given OWASP's own EchoLeak example, now addressed directly above.
 
-## Second-reviewer pass (Codex, 2026-09-05)
+## Second-reviewer pass (2026-09-05)
 
-A second reviewer (OpenAI Codex) read the first draft of this map. Each finding below was verified
+A second reviewer read the first draft of this map. Each finding below was verified
 against primary sources, not accepted on say-so; disposition and reasoning follow.
 
 1. **Replan ownership inconsistency (BLOCKER).** **ACCEPTED.** The first draft had the model
@@ -714,6 +724,69 @@ Settled so the chapter could be written; reversible at PR review.
    - *Default shipped:* **1.2 is not edited.** Flagged for the already-queued litmus-page revision,
      which 2.5 and 3.7 will also press on.
 
+## Second-engine review (post-draft)
+
+An independent review of the finished chapter, its code and this map, run after drafting. Each
+finding was checked against its primary source before a disposition was logged.
+
+1. **Invented launch agent; fixed-sequence worked example (BLOCKER).** **ACCEPTED-MODIFIED, open.**
+   The carrier bible names the Repricer as the surface that plans its own steps and has no launch
+   agent, and a draft-price-email launch is close to a fixed sequence, which strains the chapter's
+   own "skip it when the sequence is the same on every run." A full Repricer recast moves the
+   companion code, its tests, the anchored code blocks, the trace and the diagram together, and it
+   needs the §5 amendment already parked as Author-only question 1. Not done in this pass. The
+   smaller fix, a second contrasting input whose plan differs, is specified for the companion code;
+   the carrier choice (Repricer recast, or registering the launch agent in the bible) goes to the
+   author at the PR. The Mention-and-link line that called the Repricer this chapter's illustration
+   is corrected.
+2. **Skeptical read stops at 2023 GPT-4 (BLOCKER).** **ACCEPTED.** Verified against the o1 PlanBench
+   paper's own tables: 97.8% standard Blocksworld, 52.8% Mystery Blocksworld, 23.63% on larger
+   instances, no correctness guarantee. Added to item 6, the chapter's Contested sentence, its
+   lens-line parenthetical, and Sources. The puzzle-scaling paper is noted in item 6 and
+   left out of the chapter.
+3. **Established claim folded into Standard (BLOCKER).** **ACCEPTED.** The chapter now states
+   visible, model-written plans in daily tools and the lead-agent plan as Established, in their own
+   sentence. The three-part lens line is unchanged; none of its tiers carries that claim.
+4. **Context economy and replan idempotency missing (MAJOR).** **ACCEPTED, prose only.** Item 5
+   and the 5.4 pointer now name token and attention cost and the repeated-side-effect risk; the
+   chapter adds one sentence on each to the replan policy. The companion executor is not changed:
+   its tool outputs are short fakes, and the chapter frames both as production decisions.
+5. **Map bloat; 3.7 and 2.6 seams absent from the body (MAJOR).** **ACCEPTED-MODIFIED.** One
+   sentence in *What it actually is* now names 3.7's outer loop and 2.6's harness as plain text
+   (both planned). Trimming this map to its budget is a rewrite, not a fix; it is logged as debt
+   and not attempted here.
+6. **OWASP defenses attributed in the map, denied in the chapter; stale relative dates (MAJOR).**
+   **ACCEPTED.** The announcement lists no ASI01 mitigations; the map now says the controls are
+   reasoned from the category, matching the chapter. The three relative-age phrases now read
+   "announced December 2025."
+7. **Diagram's step-by-step lane miscounted (MAJOR).** **ACCEPTED.** The lane label now reads four
+   model calls on a clean run, five with a failure, matching the drawn boxes; the SVG description
+   and the chapter's alt text agree.
+8. **Nonexistent catalog entry; wrong file attribution (MAJOR).** **ACCEPTED.** The gotcha now
+   points at the catalog's existing "agent that should've been a script" entry (catalog not
+   edited). The executor paragraph now says `StepFailed` and `RunResult` sit beside `run`, `tools`
+   is caller-supplied, and `planner_prompt` is introduced with the provider tabs.
+9. **Citation, venue, tool-claim and URL errors (MAJOR).** **ACCEPTED-MODIFIED.**
+   ADK's `PlanReActPlanner` is a single agent with tagged output sections (checked on the ADK
+   docs), so it is removed from the planner-executor alias evidence. The LangGraph footnote now uses
+   the pinned-commit URL. Venues added after checking each: NeurIPS 2023 spotlight (critical
+   investigation), NeurIPS 2023 (HuggingGPT), ICML 2024 (LLMCompiler), ICLR 2023 (Least-to-Most,
+   Decomposed Prompting). ADaPT's gains are absolute points per the paper, so the chapter now says
+   so and notes they are measured against the weaker baselines. The EchoLeak footnote gains the
+   vendor advisory URL. *Modified:* the Building AI Agents draft has no stable public URL this
+   reference can cite, so the footnote says that instead of inventing one. OpenAI's Codex docs do
+   list a `/plan` command; the map's "unconfirmed" note is replaced, and volatile keybinding and
+   tool-list details are dropped.
+10. **Process wording in the map body (MINOR).** **ACCEPTED.** Editorial-process labels are
+    replaced with neutral wording.
+11. **Thesis wordy (MINOR).** **REJECTED.** The proposed rewrite drops "when, if ever," which the
+    Stage 1.6 thesis ruling protects.
+12. **Polish (MINOR).** **ACCEPTED-MODIFIED.** Plan-and-Solve and HuggingGPT are now named in the
+    sentence their footnotes sit on; "the inner loop" is replaced; the LangGraph tab's
+    `planner_chain` is glossed in prose (the tab is an anchored block, left as is); the map's
+    cross-reference to the anchors section is fixed. *Rejected:* the alias-line change. The line
+    matches this map's sourced Aliases section, and alias changes need the author's sign-off.
+
 [^anthropic-bea]: Anthropic, "Building Effective Agents" (2024-12-19). "Agents begin their work
 with either a command from, or interactive discussion with, the human user. Once the task is
 clear, agents plan and operate independently," gaining "'ground truth' from the environment at
@@ -730,27 +803,26 @@ framework architecture as "heavily inspired by … BabyAGI and the recent Plan-a
 "great for more complex long term planning, at the cost of more calls to the language model."
 <https://www.langchain.com/blog/plan-and-execute-agents>
 [^langgraph-replan]: LangChain/LangGraph, `plan-and-execute` reference notebook
-(`langchain-ai/langgraph`, `examples/plan-and-execute/plan-and-execute.ipynb`). Defines `Plan` and
+(`langchain-ai/langgraph`, `docs/docs/tutorials/plan-and-execute/plan-and-execute.ipynb`; the older
+`examples/` path is a redirect stub). Defines `Plan` and
 `Response` typed models, a `plan_step`, `execute_step`, and `replan_step`; the graph's edge from
 `agent` (execute) to `replan` is unconditional, so `replan_step` runs after every single executed
 step and decides whether to emit a final `Response` or a revised `Plan` — confirmed by reading the
-functions directly, not inferred from the tutorial's name. Verify the current path against the
-`main` branch before the chapter ships; this material has moved and been re-consolidated before.
-<https://github.com/langchain-ai/langgraph/blob/main/examples/plan-and-execute/plan-and-execute.ipynb>
-[^adk-planner]: Google, Agent Development Kit docs. `PlanReActPlanner`: constrains a model with no
-native thinking support to emit a plan before any action, following Plan → Reason → Act → Observe
-→ Replan. `BuiltInPlanner`: leans on a model's native extended-thinking support (Claude, Gemini
+functions directly, not inferred from the tutorial's name. Pinned to a commit because this material has moved before.
+<https://github.com/langchain-ai/langgraph/blob/23961cff61a42b52525f3b20b4094d8d2fba1744/docs/docs/tutorials/plan-and-execute/plan-and-execute.ipynb>
+[^adk-planner]: Google, Agent Development Kit docs. `PlanReActPlanner`: attached to a single agent,
+it instructs the model to structure its output into tagged planning, action, reasoning, and
+final-answer sections; it does not split planner and executor into separate nodes. `BuiltInPlanner`: leans on a model's native extended-thinking support (Claude, Gemini
 2.0+) instead. Verify current class names and defaults against google.github.io/adk-docs before
-quoting; this is an actively developed framework, and this citation was confirmed via
-search-summarized documentation, not a direct fetch of the current API reference.
-<https://google.github.io/adk-docs/>
+quoting; this is an actively developed framework; the single-agent, tagged-output behaviour was
+confirmed on the LLM agents page at post-draft review. <https://adk.dev/agents/llm-agents/>
 [^12factor]: HumanLayer, "12-Factor Agents," Factor 8, "Own your control flow." Recommends
 implementing looping, retrying, and halting conditions in code rather than trusting the model to
 self-regulate, to prevent runaway behavior and context-window overflow.
 <https://github.com/humanlayer/12-factor-agents>
 [^cc-plan]: Claude Code / Agent SDK docs, "Choose a permission mode" and "Track todos." Plan mode
-(`Shift+Tab` twice, or `/plan`) restricts the session to read-only tools (Read, Glob, Grep, LS,
-WebSearch, WebFetch, Task, AskUserQuestion) until a drafted plan is approved; approval resumes the
+restricts the session to read-only tools until a drafted plan is approved (keybindings and the
+exact tool list vary by version); approval resumes the
 session's ordinary tool-calling loop rather than executing a fixed, unattended sequence. The
 task-tracking tools (`TodoWrite`/`TaskCreate`/`TaskUpdate`) that let a session keep and update a
 written todo list are, as of this writing, opt-in rather than default on the newest model families;
@@ -771,13 +843,12 @@ missing-step errors. <https://arxiv.org/abs/2305.04091>
 Language Models" (2023). Plans all tool calls up front with placeholder variables rather than
 interleaving reasoning and observation, reducing token consumption relative to ReAct-style loops.
 <https://arxiv.org/abs/2305.18323>
-[^llmcompiler]: Kim, S. et al., "An LLM Compiler for Parallel Function Calling" (2023, revised
-2024). A Function Calling Planner emits an execution plan (a DAG of tool calls); a Task Fetching
+[^llmcompiler]: Kim, S. et al., "An LLM Compiler for Parallel Function Calling" (ICML 2024). A Function Calling Planner emits an execution plan (a DAG of tool calls); a Task Fetching
 Unit dispatches ready tasks; an Executor runs them. Reports latency speedup up to 3.7x and cost
 savings up to 6.7x versus ReAct on the paper's benchmark tasks, with an accuracy improvement of
 roughly 9%. <https://arxiv.org/abs/2312.04511>
 [^hugginggpt]: Shen, Y. et al., "HuggingGPT: Solving AI Tasks with ChatGPT and its Friends in
-Hugging Face" (2023). An LLM as controller performs task planning over a zoo of specialized
+Hugging Face" (NeurIPS 2023). An LLM as controller performs task planning over a zoo of specialized
 models, selecting which to invoke and in what order. <https://arxiv.org/abs/2303.17580>
 [^adapt]: Prasad, A., Koller, A., Hartmann, M., Clark, P., Sabharwal, A., Bansal, M., Khot, T.,
 "ADaPT: As-Needed Decomposition and Planning with Language Models," *Findings of the Association
@@ -793,15 +864,23 @@ proposes closed-loop in-plan and out-of-plan refinement, reported to outperform 
 and 4.11% on ALFWorld and MiniWoB++ respectively while using markedly fewer samples.
 <https://arxiv.org/abs/2305.16653>
 [^least-to-most]: Zhou, D. et al., "Least-to-Most Prompting Enables Complex Reasoning in Large
-Language Models," arXiv:2205.10625. A model-generated decomposition into sequentially solved
+Language Models" (ICLR 2023), arXiv:2205.10625. A model-generated decomposition into sequentially solved
 subproblems; cited jointly with this reference's 3.1 coverage map, which uses the same paper for a
 different point. <https://arxiv.org/abs/2205.10625>
 [^decomposed]: Khot, T. et al., "Decomposed Prompting: A Modular Approach for Solving Complex
-Tasks" (2022, revised 2023). Decomposes a complex task into simpler sub-tasks via a decomposer
+Tasks" (ICLR 2023). Decomposes a complex task into simpler sub-tasks via a decomposer
 prompt, delegated to a library of prompting-based LLM handlers; explicitly supports recursive
 decomposition when a sub-task itself needs further splitting. <https://arxiv.org/abs/2210.02406>
+[^lrm-planbench]: Valmeekam, K., Stechly, K., Kambhampati, S., "LLMs Still Can't Plan; Can LRMs? A
+Preliminary Evaluation of OpenAI's o1 on PlanBench" (2024). o1-preview: 587/600 (97.8%) zero-shot
+Blocksworld, 317/600 (52.8%) Mystery Blocksworld, 23.63% on 110 larger instances; "still fails to
+provide any correctness guarantees." <https://arxiv.org/abs/2409.13373>
+[^illusion-thinking]: Shojaee, P. et al., "The Illusion of Thinking: Understanding the Strengths and
+Limitations of Reasoning Models via the Lens of Problem Complexity" (2025). Reports "complete
+accuracy collapse beyond certain complexities" on controllable puzzles; not cited in the chapter.
+<https://arxiv.org/abs/2506.06941>
 [^critical-investigation]: Valmeekam, K., Marquez, M., Sreedharan, S., Kambhampati, S., "On the
-Planning Abilities of Large Language Models: A Critical Investigation" (2023). GPT-4 generated
+Planning Abilities of Large Language Models: A Critical Investigation" (NeurIPS 2023, spotlight). GPT-4 generated
 fully executable, correct plans autonomously in an average of roughly 12% of cases across the
 paper's classical-planning domains and prompting setup, a benchmark-specific figure; performance
 improves markedly in an "LLM-Modulo" setting with external verification.
@@ -823,8 +902,8 @@ Shared citation with this reference's 3.3 and 3.4 coverage maps. <https://arxiv.
 Applications" (announced 2025-12-09). Ten risk categories, ASI01 through ASI10; ASI01, Agent Goal
 Hijack, is defined as an attacker redirecting an agent's objective through content it reads rather
 than code it runs, and the announcement names EchoLeak by name as its illustration ("Hidden
-prompts turned copilots into silent exfiltration engines"). Named defenses include hard caps on
-autonomous loops, plan-validation checkpoints, and approval gates on irreversible actions.
+prompts turned copilots into silent exfiltration engines"). The announcement lists no ASI01
+mitigations; this map's controls are reasoned from the category, not quoted from OWASP.
 Re-verify exact wording and ranking against the canonical document before quoting; this taxonomy is
 new and under active revision.
 <https://genai.owasp.org/2025/12/09/owasp-top-10-for-agentic-applications-the-benchmark-for-agentic-security-in-the-age-of-autonomous-ai/>

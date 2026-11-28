@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 490" width="800" height="490" role="img" aria-labelledby="ttl desc">
 <title id="ttl">Plan-and-execute: the model writes the plan, your code decides when to ask it again</title>
-<desc id="desc">Two lanes. The top lane is plan-and-execute with a code-owned replan trigger, drawn from one listing's run. A rounded planner, the model, writes plan 1: draft_copy, set_price 34900, write_email. A rectangle, your code, checks the plan's shape before any step runs, and it passes. Code runs draft_copy, which succeeds without calling the model. Code runs set_price 34900, which fails because 34900 is below the MAP of 39900, so write_email from plan 1 never runs. That failure is the only replan trigger, and the run allows one replan; a second failure would halt it. Code asks the planner again with what already ran and the failure text. The planner writes plan 2: set_price 39900, write_email. Code checks it again before any step, both steps succeed, and code ends the run with status done. The model was called twice. The bottom lane is the step-by-step loop for contrast: the model is consulted after every step, so model calls alternate with draft_copy, set_price and write_email, and the model decides when the run is done. A model call after every successful step in a trace means you built the step-by-step loop.</desc>
+<desc id="desc">Two lanes. The top lane is plan-and-execute with a code-owned replan trigger, drawn from one listing's run. A rounded planner, the model, writes plan 1: draft_copy, set_price 34900, write_email. A rectangle, your code, checks the plan's shape before any step runs, and it passes. Code runs draft_copy, which succeeds without calling the model. Code runs set_price 34900, which fails because 34900 is below the MAP of 39900, so write_email from plan 1 never runs. That failure is the only replan trigger, and the run allows one replan; a second failure would halt it. Code asks the planner again with what already ran and the failure text. The planner writes plan 2: set_price 39900, write_email. Code checks it again before any step, both steps succeed, and code ends the run with status done. The model was called twice. The bottom lane is the step-by-step loop for contrast: the model is consulted after every step, so model calls alternate with draft_copy, set_price and write_email, and the model decides when the run is done: four model calls on a clean run, five if set_price had failed as it did above. A model call after every successful step in a trace means you built the step-by-step loop.</desc>
 <style>
   text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   .h1 { font-size: 20px; font-weight: 700; }
@@ -142,7 +142,7 @@
 
 <!-- Lane B: the step-by-step loop -->
 <text class="tag-lbl txt-model" x="16" y="374">FOR CONTRAST: THE STEP-BY-STEP LOOP (2.5)</text>
-<text class="count-lbl txt-model" x="784" y="375" text-anchor="end">model calls: one per step</text>
+<text class="count-lbl txt-model" x="784" y="375" text-anchor="end">model calls: 4 clean, 5 with a failure</text>
 
 <rect class="model-box" x="16" y="392" width="96" height="50" rx="25"/>
 <text class="card-t txt" x="64" y="413" text-anchor="middle">Model</text>
