@@ -18,7 +18,7 @@ def _run(step, sinks):
 
 def test_ok_run_emits_start_then_end_ok():
     seen = []
-    _run(lambda: StepResult("A sturdy 20L dry bag.", "end_turn"), [seen.append])
+    _run(lambda: StepResult("The Aldsworth dual-motor sit-stand desk.", "end_turn"), [seen.append])
     assert [(e.kind, e.outcome) for e in seen] == [("start", None), ("end", "ok")]
     assert seen[0].step_id == "run-1:describe" and seen[0].run_id == "run-1"
 
@@ -93,3 +93,18 @@ def test_full_queue_drops_and_counts():
 )
 def test_illustrations_compile(fname):
     py_compile.compile(os.path.join(PKG, fname), doraise=True)
+
+
+def test_truncated_step_past_a_raising_sink():
+    def broken(_event):
+        raise RuntimeError("dashboard down")
+
+    seen = []
+    step_result = StepResult("half a sentence and", "max_tokens")
+    result = _run(lambda: step_result, [broken, seen.append])
+    assert result is step_result  # the caller gets the result unchanged
+    assert [(e.kind, e.outcome) for e in seen] == [("start", None), ("end", "truncated")]
+
+
+def test_unknown_stop_reason_is_truncated_not_ok():
+    assert outcome_of(StepResult("some text", "pause_turn")) == "truncated"

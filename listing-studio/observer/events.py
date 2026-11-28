@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import queue
+import threading
 import time
 from dataclasses import dataclass
 from typing import Callable, Literal
@@ -40,7 +41,7 @@ def outcome_of(result: StepResult) -> Outcome:
     """Structural check only: presence and stop reason, never meaning."""
     if result.stop_reason == "refusal":
         return "refused"
-    if result.stop_reason == "max_tokens":
+    if result.stop_reason != "end_turn":  # max_tokens, or any stop not known to be normal
         return "truncated"
     if not result.text.strip():
         return "empty"
@@ -98,10 +99,12 @@ class BoundedSink:
     def __init__(self, maxsize: int = 100) -> None:
         self.queue: queue.Queue[Event] = queue.Queue(maxsize=maxsize)
         self.dropped = 0
+        self._lock = threading.Lock()
 
     def __call__(self, event: Event) -> None:
         try:
             self.queue.put_nowait(event)
         except queue.Full:
-            self.dropped += 1  # a slow reader never stalls the run
+            with self._lock:
+                self.dropped += 1  # a slow reader never stalls the run
 # --8<-- [end:observer-sink]

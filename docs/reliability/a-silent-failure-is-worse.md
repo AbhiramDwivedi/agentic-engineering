@@ -2,7 +2,7 @@
 
 *A silent failure is worse: every step reports when it starts and how it ended, to listeners that can see the run but never change it, so a step that ends badly says so even when it did not raise.*
 
-*Also called: callbacks, hooks, lifecycle events, event listeners, stream events.*
+*Also called: callbacks, hooks, lifecycle events, streaming events.*
 
 ## Why you'd reach for it
 
@@ -31,9 +31,9 @@ An observer is a listener your code notifies at every step boundary of a run. Ea
 
 Your code decides all of it. The model produces a response; your code reads the stop reason, picks the outcome and emits the event, which makes this engineering you already know, applied to a loop whose failures are unusually quiet. That also separates these events from the status text some agents narrate about themselves (*"Checking the price floor now..."*). Narration is the model choosing what to say about its own progress, and it can report a step as done that never ran. An event emitted at a real step boundary reports what your code saw.
 
-**Maturity: Standard.** Notifying listeners that cannot affect the notifier is decades-old practice, and the major agent SDKs ship a surface for it: OpenAI's Agents SDK has `RunHooks` and `AgentHooks`,[^5] LangChain has callback handlers,[^2] LangGraph has stream modes,[^6] and Claude Code and the Claude Agent SDK have hooks.[^7][^8] Anthropic's guidance asks agents to "gain ground truth from the environment at each step",[^9] and step-boundary events apply the same idea to the people operating the agent. Checking stop reasons is what the providers' own docs tell you to do.[^1] Two parts are less settled. There is no standard event schema, so the one below is this example's design, and tools disagree on what happens when a hook itself crashes. OpenTelemetry, the open-source tracing standard, has semantic conventions for generative AI (shared names for fields such as model and token counts), but they are still marked Development, so aligning your fields with them means tracking a spec that can still change.[^10]
+**Maturity: Standard.** Notifying listeners that cannot affect the notifier is decades-old practice, and the major agent SDKs ship a surface for it: OpenAI's Agents SDK has `RunHooks` and `AgentHooks`,[^5] LangChain has callback handlers,[^2] LangGraph has stream modes,[^6] and Claude Code and the Claude Agent SDK have hooks.[^7][^8] Checking stop reasons is what the providers' own docs tell you to do.[^1] Two parts are less settled. There is no standard event schema, so the one below is this example's design, and tools disagree on what happens when a hook itself crashes. OpenTelemetry, the open-source tracing standard, has semantic conventions for generative AI (shared names for fields such as model and token counts), but they are still marked Development, so aligning your fields with them means tracking a spec that can still change.[^10]
 
-Three neighbours get mistaken for it. A hook that can block an action or rewrite its input belongs to the harness, the code wrapped around the model that decides what it may do: permissions, hooks that gate, stop conditions (2.6 The Harness). Claude Code makes the line visible: `Stop` and `SubagentStop` hooks can block with exit code 2 and `PostToolUse` can inject context, so those gate, while `Notification` and `StopFailure` only observe.[^7] The line runs through what a callback does, not which surface it hangs on: a `SessionStart` hook can add context,[^7] and OpenAI's lifecycle hooks are handed the live agent and run context.[^5] Middleware, code a framework runs around every model or tool call with the power to change the call or its result, sits on the harness side too. Retry and fallback decide what happens after a failure (7.1 Retry & Graceful Degradation); the observer reports the failure and leaves the decision there. And feeding an error back to the model so it can recover is a context move, covered in [Context Engineering](../foundations/context-engineering.md) and in the ninth factor of 12-Factor Agents, a public set of design principles for LLM applications: "compact errors into the context window".[^11] Observer events go to your sinks, never into the model's window, so they cost no tokens.
+Three neighbours get mistaken for it. A hook that can block an action or rewrite its input belongs to the harness, the code wrapped around the model that decides what it may do: permissions, hooks that gate, stop conditions (2.6 The Harness). The line between harness and observer runs through what a callback does, not which surface it hangs on: a `SessionStart` hook can add context,[^7] and OpenAI's lifecycle hooks are handed the live agent and run context.[^5] Middleware, code a framework runs around every model or tool call with the power to change the call or its result, sits on the harness side too. Retry and fallback decide what happens after a failure (7.1 Retry & Graceful Degradation); the observer reports the failure and leaves the decision there. And feeding an error back to the model so it can recover is a context move, covered in [Context Engineering](../foundations/context-engineering.md) and in the ninth factor of 12-Factor Agents, a public set of design principles for LLM applications: "compact errors into the context window".[^11] Observer events go to your sinks, never into the model's window, so they cost no tokens.
 
 ## How to do it
 
@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import logging
 import queue
+import threading
 import time
 from dataclasses import dataclass
 from typing import Callable, Literal
@@ -75,14 +76,14 @@ def outcome_of(result: StepResult) -> Outcome:
     """Structural check only: presence and stop reason, never meaning."""
     if result.stop_reason == "refusal":
         return "refused"
-    if result.stop_reason == "max_tokens":
+    if result.stop_reason != "end_turn":  # max_tokens, or any stop not known to be normal
         return "truncated"
     if not result.text.strip():
         return "empty"
     return "ok"
 ```
 
-`outcome_of` asks whether text came back and why the model stopped, never whether the text is any good, so a fluent description with the wrong weight capacity reads `ok`. Checking meaning is the job of the code that validates the result ([Structured Output](../the-unit/structured-output.md), the gate in [Prompt Chaining](../composition/prompt-chaining.md), the verify-and-retry loop in 3.7 The Outer Loop), and a gate wrapped as a step of its own reports its verdict the same way. A refusal lands as `end` with outcome `refused` rather than as an `error` event, because the step completed and returned a bad result; `error` means the step itself raised, or handed back something `outcome_of` could not read. The event carries the exception's class name only (Gotcha 5 says why).
+`outcome_of` asks whether text came back and why the model stopped, never whether the text is any good, so a fluent description with the wrong weight capacity reads `ok`. It is written for steps that return text; a turn that ends in a tool call has no text and needs its own rule. Checking meaning is the job of the code that validates the result ([Structured Output](../the-unit/structured-output.md), the gate in [Prompt Chaining](../composition/prompt-chaining.md), the verify-and-retry loop in 3.7 The Outer Loop), and a gate wrapped as a step of its own reports its verdict the same way. A refusal lands as `end` with outcome `refused` rather than as an `error` event, because the step completed and returned a bad result; `error` means the step itself raised, or handed back something `outcome_of` could not read. The event carries the exception's class name only (Gotcha 5 says why).
 
 Publishing is the second piece. A sink is any callable that takes an event, and `emit` contains each one:
 
@@ -146,31 +147,36 @@ class BoundedSink:
     def __init__(self, maxsize: int = 100) -> None:
         self.queue: queue.Queue[Event] = queue.Queue(maxsize=maxsize)
         self.dropped = 0
+        self._lock = threading.Lock()
 
     def __call__(self, event: Event) -> None:
         try:
             self.queue.put_nowait(event)
         except queue.Full:
-            self.dropped += 1  # a slow reader never stalls the run
+            with self._lock:
+                self.dropped += 1  # a slow reader never stalls the run
 ```
 
 When the reader falls behind, the queue fills and new events are dropped and counted, so a slow dashboard degrades into a lossy one and the run never waits on it. The companion test pushes four events into a two-slot queue and finds two queued and two dropped. Export `dropped` as a metric, because a sink that loses events is a quiet failure of its own.
 
 The reader that drains the queue is yours to start, a thread or an asyncio task, and it brings two traps. A task you start and keep no reference to "may get garbage collected at any time",[^12] so hold a reference to it. And a buffered sink loses what it holds when the process exits, so flush it on shutdown, with a time limit. OpenTelemetry's batch span processor (the component that collects finished trace records and exports them in batches) is the same design: a bounded queue that drops when full and flushes on shutdown.[^13] Flushing when a run is cancelled partway through belongs to 7.3 Checkpointing.
 
-The same stream feeds two readers. The user's view is short and ordered (*writing description, truncated, retrying*); the operator's carries the ids, durations and error classes. Build both as projections of one stream, so the user's status line reports the same facts as the operator's log rather than a story of its own. Rendering that view in a browser is 6.3 Streaming & Agent UX.
+The same stream feeds two readers. The user's view is short and ordered (*writing description, truncated, retrying*); the operator's carries the ids, timestamps and error classes. Build both as projections of one stream, so the user's status line reports the same facts as the operator's log rather than a story of its own. Rendering that view in a browser is 6.3 Streaming & Agent UX.
 
 > **In Listing Studio.** The live dashboard is the observer's sink on every step, and nothing publishes until every earlier step has reported back. The publish gate reads each step's outcome from its returned `StepResult`, through `outcome_of`, and never from the event stream: the queue can drop an event, and a gate that decides whether to publish cannot be lossy. The dashboard only displays that value.
 
 #### Wiring it to a provider
 
-The step callable is where each provider's stop signal becomes a `StepResult`, and the fields differ. (`llm` and `client` are the provider clients, created at module level in the companion files.) LangChain passes the provider's own reason through in `response_metadata`, with each provider's vocabulary, so the map names OpenAI's and Anthropic's values; extend it before you switch providers. OpenAI's Responses API reports an incomplete response in `incomplete_details.reason` (for example `max_output_tokens` or `content_filter`) and a refusal as a content item of type `refusal`;[^14] the tab treats a filtered response as refused and any other early stop as truncated. Anthropic's Messages API puts it all in `stop_reason`, including `model_context_window_exceeded`, which its docs say to treat as truncated.[^1] Gemini, not shown, signals trouble with a `finishReason` other than `STOP`, such as `MAX_TOKENS`, `SAFETY`, `RECITATION` or `MALFORMED_FUNCTION_CALL`.[^15]
+The step callable is where each provider's stop signal becomes a `StepResult`, and the fields differ. (`llm` and `client` are the provider clients, created at module level in the companion files.) A LangGraph node calls the model through LangChain, which passes the provider's own reason through in `response_metadata`, so the map names OpenAI's and Anthropic's values and treats any other as truncated. An OpenAI refusal arrives as a normal stop, so the tab also reads `additional_kwargs`. OpenAI's Responses API reports an incomplete response in `incomplete_details.reason` (for example `max_output_tokens` or `content_filter`) and a refusal as a content item of type `refusal`;[^14] the tab treats a filtered response as refused, any other early stop as truncated, and a `failed` or `cancelled` status as an error. Anthropic's Messages API puts it all in `stop_reason`; the tab counts every value other than a normal stop or a refusal as truncated, `model_context_window_exceeded` and `pause_turn` included.[^1] Gemini, not shown, signals trouble with a `finishReason` other than `STOP`, such as `MAX_TOKENS`, `SAFETY`, `RECITATION` or `MALFORMED_FUNCTION_CALL`.[^15]
 
 === "LangGraph"
 
     ```python
-    # Stop reasons as OpenAI and Anthropic name them; extend for other providers.
+    # Stop reasons as OpenAI and Anthropic name them; any other value counts as truncated.
     NORMALISED = {
+        "stop": "end_turn",
+        "end_turn": "end_turn",
+        "stop_sequence": "end_turn",
         "length": "max_tokens",
         "max_tokens": "max_tokens",
         "model_context_window_exceeded": "max_tokens",
@@ -185,9 +191,11 @@ The step callable is where each provider's stop signal becomes a `StepResult`, a
             # LangChain surfaces the provider's stop reason in response_metadata.
             meta = message.response_metadata
             reason = meta.get("finish_reason") or meta.get("stop_reason", "")
+            if message.additional_kwargs.get("refusal"):
+                reason = "refusal"  # OpenAI reports a refusal under a normal finish_reason
             return StepResult(
                 text=message.text,
-                stop_reason=NORMALISED.get(reason, "end_turn"),
+                stop_reason=NORMALISED.get(reason, "max_tokens"),  # unknown: cut short
             )
 
         return observed_step(sinks, run_id, "describe", step)
@@ -202,6 +210,8 @@ The step callable is where each provider's stop signal becomes a `StepResult`, a
                 model="gpt-6.2-sol",
                 input=f"Write a listing description for {sku}.",
             )
+            if response.status in ("failed", "cancelled"):
+                raise RuntimeError(f"response {response.status}")  # becomes an error event
             # An incomplete or refused response is still a normal return.
             details = response.incomplete_details
             refused = any(
@@ -236,8 +246,10 @@ The step callable is where each provider's stop signal becomes a `StepResult`, a
             # A refusal or truncation is an HTTP 200; stop_reason is the only tell.
             text = "".join(b.text for b in reply.content if b.type == "text")
             reason = reply.stop_reason or "end_turn"
-            if reason == "model_context_window_exceeded":
-                reason = "max_tokens"  # Anthropic's docs: treat it as truncated
+            if reason == "stop_sequence":
+                reason = "end_turn"  # a normal stop
+            elif reason not in ("end_turn", "refusal", "max_tokens"):
+                reason = "max_tokens"  # e.g. model_context_window_exceeded, pause_turn
             return StepResult(text=text, stop_reason=reason)
 
         return observed_step(sinks, run_id, "describe", step)
@@ -245,9 +257,9 @@ The step callable is where each provider's stop signal becomes a `StepResult`, a
 
 ## Gotchas
 
-1. **The observer that only hears exceptions.** Wiring events to `except` blocks alone reports every refusal, truncation and empty turn as a success, which is worse than reporting nothing, because the dashboard now vouches for the run. An outcome on every `end` event fixes this, within a limit. `ok` means only that text came back and the model stopped normally. Cemri et al.'s study of multi-agent failures, built from more than 1,600 annotated traces, gives a whole category to runs that end without anyone verifying the result.[^16] A structural outcome does not close that gap; it stops the observer from papering over it.
+1. **The observer that only hears exceptions.** Wiring events to `except` blocks alone reports every refusal, truncation and empty turn as a success, which is worse than reporting nothing, because the dashboard now vouches for the run. A request sent with `max_tokens: 1` reproduces the case on demand: HTTP 200, stop reason `max_tokens`. An outcome on every `end` event fixes this, within a limit. `ok` means only that text came back and the model stopped normally. Cemri et al.'s study of multi-agent failures, built from more than 1,600 annotated traces, gives a whole category to task verification: runs that stop early, or whose result is checked badly or not at all.[^16] A structural outcome does not close that gap; it stops the observer from papering over it.
 
-2. **Hooks fail quietly too.** In Claude Code, a hook that exits 1 is a "non-blocking error" and the action goes ahead;[^7] the Claude Agent SDK surfaces a throwing callback as `hook_callback_failed`;[^8] LangChain's handlers default to `raise_error=False`.[^2] You can watch the first on your own machine: a `PreToolUse` hook that exits 1 lets the tool call proceed, while exit 2 blocks it. Failing open is the right default for an observer, but it means a dead sink looks exactly like a quiet run, so give each sink a heartbeat or a received-events counter that something else watches. A hook that enforces a rule is the opposite case and must fail closed. Claude Code's `onFailure: "block"` turns a hook's crash, timeout or invalid output into a block, though it has no effect on `Stop`, `SubagentStop` or background hooks.[^7]
+2. **Hooks fail quietly too.** In Claude Code, a hook that exits 1 is a "non-blocking error" and the action goes ahead;[^7] the Claude Agent SDK surfaces a throwing callback as `hook_callback_failed`;[^8] LangChain's handlers default to `raise_error=False`.[^2] You can watch the first on your own machine: a `PreToolUse` hook that exits 1 lets the tool call proceed, while exit 2 blocks it. Failing open is the right default for an observer, but it means a dead sink looks exactly like a quiet run, so give each sink a heartbeat or a received-events counter that something else watches. A hook that enforces a rule is the opposite case and must fail closed (2.6 The Harness). OpenAI's Agents SDK does not contain them for you: it awaits `RunHooks` callbacks without a guard, so give an observer there its own `try`.[^18]
 
 3. **The framework's hooks may skip the failure branch.** OpenAI's `RunHooks` has agent start and end hooks plus tool, LLM and handoff hooks, and no error hook,[^5] so an exception still reaches the caller but never reaches your sinks unless you wrap the run yourself. Google ADK's plugin error callbacks go the other way: when `on_model_error_callback` or `on_tool_error_callback` returns a value, the error is treated as recovered, which makes them recovery hooks that belong with 7.1.[^17] Before you hand-roll events, check what the framework already emits (LangGraph's `updates`, `custom`, `tasks` and `debug` stream modes, plus `get_stream_writer()` for your own[^6]), and before you trust it, check which branch it leaves out. These names move between releases.
 
@@ -259,7 +271,7 @@ The step callable is where each provider's stop signal becomes a `StepResult`, a
 
 Wrap every step so it emits `start` and then `end` or `error`, set the outcome on `end` from the stop reason and whether any text came back, and make every sink fail open, with the slow ones behind a bounded queue that counts its drops. Treat a refusal or a truncation as a finished step with a bad result, and let the code that owns retries and gates decide what to do about it, reading the result rather than the events. Then give each sink a heartbeat or a counter that something else watches.
 
-<small class="chapter-meta">**Maturity: Standard** (step-boundary events and stop-reason checks are standard practice; the schema and hook-failure handling are Established; OTel alignment is Emerging) · *Who decides:* your code · *Grounding:* companion repo + research · *Last reviewed:* 2026-11</small>
+<small class="chapter-meta">**Maturity: Standard** (step-boundary events and stop-reason checks are standard practice; the event schema, hook-failure handling and OTel alignment are Emerging) · *Who decides:* your code · *Grounding:* companion repo + research · *Last reviewed:* 2026-11</small>
 
 ## Sources
 
@@ -271,7 +283,6 @@ Wrap every step so it emits `start` and then `end` or `error`, set the outcome o
 [^6]: LangChain, "LangGraph: Streaming." <https://docs.langchain.com/oss/python/langgraph/streaming>
 [^7]: Anthropic, "Claude Code hooks reference." <https://code.claude.com/docs/en/hooks>
 [^8]: Anthropic, "Intercept and control agent behavior with hooks," Claude Agent SDK. <https://code.claude.com/docs/en/agent-sdk/hooks>
-[^9]: Anthropic, "Building effective agents" (2024). <https://www.anthropic.com/research/building-effective-agents>
 [^10]: OpenTelemetry, "Semantic conventions for generative AI systems" (status: Development). <https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/README.md>
 [^11]: HumanLayer, "12-Factor Agents," Factor 9: Compact errors into the context window. <https://github.com/humanlayer/12-factor-agents/blob/main/content/factor-09-compact-errors.md>
 [^12]: Python documentation, "Coroutines and Tasks," `asyncio.create_task`. <https://docs.python.org/3/library/asyncio-task.html>
@@ -280,6 +291,8 @@ Wrap every step so it emits `start` and then `end` or `error`, set the outcome o
 [^15]: Google, "Gemini API: Generating content," `FinishReason`. <https://ai.google.dev/api/generate-content#FinishReason>
 [^16]: Cemri, M., Pan, M. Z., Yang, S., et al., "Why Do Multi-Agent LLM Systems Fail?" (2025), arXiv:2503.13657. <https://arxiv.org/abs/2503.13657>
 [^17]: Google, "Agent Development Kit: Plugins." <https://adk.dev/plugins/>
+
+[^18]: OpenAI Agents SDK source, `run_internal/run_loop.py` (`on_agent_start`, `on_llm_start` and `on_llm_end` awaited without an exception guard). <https://github.com/openai/openai-agents-python/blob/main/src/agents/run_internal/run_loop.py>
 
 ## See also
 
@@ -296,4 +309,4 @@ Wrap every step so it emits `start` and then `end` or `error`, set the outcome o
 - Anthropic, [Handling stop reasons](https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons): the cleanest statement of which normal-looking responses are failures.
 - Claude Code, [Hooks reference](https://code.claude.com/docs/en/hooks): exit codes, `onFailure`, and which events can block, all testable on your own machine.
 - LangGraph, [Streaming](https://docs.langchain.com/oss/python/langgraph/streaming): the stream modes a graph already emits before you write any events of your own.
-- Cemri et al., [Why Do Multi-Agent LLM Systems Fail?](https://arxiv.org/abs/2503.13657): the failure taxonomy, including its category for runs that end unverified.
+- Cemri et al., [Why Do Multi-Agent LLM Systems Fail?](https://arxiv.org/abs/2503.13657): the failure taxonomy, including its category for missing or flawed verification.

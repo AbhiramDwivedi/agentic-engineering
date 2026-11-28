@@ -19,6 +19,8 @@ def write_description(sinks: list[Sink], run_id: str, sku: str) -> StepResult:
             model="gpt-6.2-sol",
             input=f"Write a listing description for {sku}.",
         )
+        if response.status in ("failed", "cancelled"):
+            raise RuntimeError(f"response {response.status}")  # becomes an error event
         # An incomplete or refused response is still a normal return.
         details = response.incomplete_details
         refused = any(

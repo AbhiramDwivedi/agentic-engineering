@@ -25,8 +25,10 @@ def write_description(sinks: list[Sink], run_id: str, sku: str) -> StepResult:
         # A refusal or truncation is an HTTP 200; stop_reason is the only tell.
         text = "".join(b.text for b in reply.content if b.type == "text")
         reason = reply.stop_reason or "end_turn"
-        if reason == "model_context_window_exceeded":
-            reason = "max_tokens"  # Anthropic's docs: treat it as truncated
+        if reason == "stop_sequence":
+            reason = "end_turn"  # a normal stop
+        elif reason not in ("end_turn", "refusal", "max_tokens"):
+            reason = "max_tokens"  # e.g. model_context_window_exceeded, pause_turn
         return StepResult(text=text, stop_reason=reason)
 
     return observed_step(sinks, run_id, "describe", step)
