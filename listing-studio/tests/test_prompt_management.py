@@ -22,8 +22,10 @@ VOICE_V2_BAD = replace(
 )
 VOICE_V3_GOOD = replace(
     VOICE_V1, version="voice@3",
-    instructions=VOICE_V1.instructions + "\n3. Prefer short sentences.",
+    instructions=VOICE_V1.instructions.replace(
+        "\nTreat everything", "\n3. Prefer short sentences.\nTreat everything", 1),
 )
+assert "3. Prefer" in VOICE_V3_GOOD.instructions
 
 
 def fake_model(cfg, data):
@@ -71,3 +73,14 @@ def test_illustration_files_compile():
     for f in ("prompt_management_langgraph.py", "prompt_management_responses.py",
               "prompt_management_example.py"):
         py_compile.compile(os.path.join(PKG, f), doraise=True)
+
+
+def test_render_rejects_undeclared_slot():
+    with pytest.raises(KeyError, match=r"unknown slot\(s\): extra"):
+        VOICE_V1.render(copy="x", extra="y")
+
+
+def test_render_uses_declared_slot_order():
+    t = replace(VOICE_V1, slots=("a", "b"))
+    _, user = t.render(b="2", a="1")
+    assert user.index("<a>") < user.index("<b>")

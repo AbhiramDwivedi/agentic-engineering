@@ -1,10 +1,11 @@
 # Coverage map: Prompt Architecture & Management (chapter 4.1)
 
-> **Thesis** (the one sentence the chapter argues): *Compose a prompt deliberately — identity and
-> scope, then operating rules, then a well-defined slot for injected context, then the output
-> contract, ordered by what changes least so the stable part caches — and manage the result like
-> code: versioned, reviewed, tested against representative cases (behavioral tests, not compiler
-> checks), and revertible the day it regresses.*
+> **Thesis** (the one sentence the chapter argues, as shipped after the post-draft review): *A
+> prompt's text has no fixed behavior of its own: what it does depends on the model and settings it
+> runs with, so version, test, and roll back the prompt, model, and settings as one record, with the
+> stable instructions kept apart from the per-call data.* (The Stage 1.0 thesis was "compose
+> deliberately, ordered for caching, and manage like code"; the alternatives below are kept for the
+> record, and the Stage 1.6 ruling and post-draft review section explain the change.)
 >
 > Alternatives, offered for sign-off:
 > 1. *The wording rarely breaks production; the missing version history, the missing golden set,
@@ -33,9 +34,9 @@
 > deliberately and manage it as a versioned artifact, and where to stop — handing depth to the
 > chapters that own it. Built from a sweep across vendor/primary docs, academic literature,
 > security, practitioner writeups, the skeptical read, the alias sweep, the everyday-engineer
-> angle, the daily-tool angle, and incidents; see "Sweep angles run and skipped" below. The chapter
-> path (`docs/craft/prompts-are-source-code.md`) is a stub whose gloss, alias line, and lens line
-> were rescoped but never argued in prose, so nothing below is marked `[*]`/`[+]` against the
+> angle, the daily-tool angle, and incidents; the angles are the ones listed in this sentence. At Stage 1 the
+> chapter path (`docs/craft/prompts-are-source-code.md`) was a stub whose gloss, alias line, and
+> lens line were rescoped but never argued in prose (it is now drafted), so nothing below is marked `[*]`/`[+]` against the
 > chapter itself — this map evaluates the stub's three claims (the gloss, the alias line, and the
 > bare `Standard`/`production` lens line) rather than assuming them. This is the second pass on
 > this map: a first draft went through an independent second-reviewer pass, and every finding from
@@ -148,12 +149,11 @@ Each: why it matters, the failure mode if skipped, maturity, lead citation.
    families as of this sweep) and a default 5-minute TTL, refreshed on reuse, with an optional
    1-hour TTL at added cost[^anthropic-cache] — so identity and operating rules, which repeat
    across calls, belong at the front where a cache hit can reuse them, and the injected-context
-   slot, which changes every call, belongs after the cacheable prefix, never inside it. OpenAI's
-   equivalent mechanics are model-specific and currently in flux, not a single stable rule: models
-   from GPT-5.6 onward use a roughly 1,024-visible-token minimum and support explicit cache
-   breakpoints, while GPT-5.5 and earlier models generally require roughly 2,048 tokens, place
-   breakpoints implicitly at regular intervals, and do not support explicit breakpoints at
-   all[^openai-cache] — cite the live docs, never freeze this table. A second, separate finding
+   slot, which changes every call, belongs after the cacheable prefix, never inside it. Tool definitions sit inside the cached prefix on both vendors
+   (Anthropic orders `tools`, then `system`, then `messages`), so a per-call tool list breaks the
+   cache for everything after it; Anthropic offers automatic caching alongside explicit
+   breakpoints. OpenAI's mechanics are model-specific and in flux (newer models add explicit
+   breakpoints and billed cache writes)[^openai-cache] — cite the live docs, never freeze numbers. A second, separate finding
    cuts against a naive reading of "stable content always goes first": Anthropic's own long-context
    guidance recommends placing instructions *after* a long (~20k+ token) document because it
    measurably improves compliance,[^anthropic-longctx] and OpenAI's GPT-4.1 guide finds repeating
@@ -172,13 +172,12 @@ Each: why it matters, the failure mode if skipped, maturity, lead citation.
    contract is **model-specific / Emerging** pending a reader's own evals, not a settled,
    provider-independent rule. (Anthropic, prompt caching docs;[^anthropic-cache] Anthropic, "Long
    context prompting tips";[^anthropic-longctx] OpenAI, prompt caching docs;[^openai-cache] OpenAI,
-   GPT-4.1 prompting guide;[^openai-gpt41] the four-layer decomposition itself — Identity /
-   Instructions / Context Injection / Output Constraints — is Gulli & Nawalgaria's own organizing
-   structure for this material, attributed and reordered here for cache stability rather than
-   reproduced as given.[^gulli-ch2])
+   GPT-4.1 prompting guide.[^openai-gpt41] A four-layer decomposition of this kind also appears in
+   Gulli & Nawalgaria's draft manuscript, but its link no longer resolves, so the
+   chapter carries no attribution to it.[^gulli-ch2])
 
-3. **The instruction hierarchy governs which layer wins when sources conflict — documented today
-   on one platform, not yet confirmed as a cross-vendor guarantee** — the operating-rules layer
+3. **The instruction hierarchy governs which layer wins when sources conflict — a trained
+   tendency documented by more than one vendor, never a runtime guarantee** — the operating-rules layer
    does not exist in isolation; a production system layers a platform's own baked-in behavior, the
    developer's system prompt, and (often) live user text, and something decides which wins when
    they conflict. OpenAI's Model Spec names this explicitly as a chain of command — Root, then
@@ -187,16 +186,17 @@ Each: why it matters, the failure mode if skipped, maturity, lead citation.
    *intended-behavior* document, and says so plainly: "Our production models do not yet fully
    reflect the Model Spec, but we are continually refining and updating our systems to bring them
    into closer alignment with these guidelines."[^openai-modelspec] Cite it as a stated design
-   intent, not a verified behavioral guarantee. Anthropic and Google do not publish an equivalently
-   explicit hierarchy document; this sweep found no primary source establishing that either
-   platform's actual role semantics mirror OpenAI's five-level structure, so do not assert
-   cross-vendor parity — name OpenAI's as the clearest primary source for the *concept*, and treat
-   the concept's applicability elsewhere as unconfirmed. *Skip it:* a reader treats "the prompt" as
+   intent, not a verified behavioral guarantee. The founding research is Wallace et al. (2024),
+   which trained models to prioritize system over user over third-party
+   instructions.[^wallace-hierarchy] Anthropic's constitution (January 2026) names Anthropic,
+   operators, and users as principals, generally favoring operators over users, and says "This is
+   not a strict hierarchy."[^anthropic-constitution] Do not assert cross-vendor parity of the
+   levels; this sweep found no Google equivalent. *Skip it:* a reader treats "the prompt" as
    one flat document and is surprised when a user's in-conversation instruction doesn't override
    what they wrote in the system prompt, or assumes a written, guaranteed hierarchy applies
-   uniformly across every vendor. **Established** (that OpenAI documents an intended hierarchy);
-   **Emerging / unconfirmed** (that production behavior fully matches it, or that other vendors
-   have an equivalent explicit specification). (OpenAI, Model Spec, "Chain of
+   uniformly across every vendor. **Emerging** (instruction-hierarchy adherence as an engineering
+   capability: documented intent and training research exist, and no vendor claims full
+   adherence). That the documents exist is a fact, not a maturity tier. (OpenAI, Model Spec, "Chain of
    Command."[^openai-modelspec])
 
 4. **Templating mechanics for a template you control** — three concrete failure classes. First,
@@ -251,9 +251,13 @@ Each: why it matters, the failure mode if skipped, maturity, lead citation.
    applied here to a new artifact type — no controversy in the principle); prompt-specific
    golden-set regression testing as its *own* discipline is **Established or Emerging depending on
    the evidence available at draft time** — this split is not yet settled and depends on the
-   author's ruling on production grounding (see Open Questions). (12-Factor Agents, Factor 2 "Own
+   author's ruling on production grounding (see Author-only questions). (12-Factor Agents, Factor 2 "Own
    your prompts" and Factor 3 "Own your context window";[^12factor2] Google, Vertex AI prompt
-   management / Prompt resource versioning.[^vertex-promptmgmt])
+   management / Prompt resource versioning.[^vertex-promptmgmt]) The coupling rule between the
+   two homes: a hosted registry (Vertex AI, Langfuse's `production` label) lets a prompt change go
+   live without a code deploy, which is safe only while the new version keeps the template slots
+   and output format the deployed code expects. Langfuse's protected labels, which restrict who may
+   move `production`, are a paid-tier feature, not part of the MIT core.[^langfuse]
 
 6. **Composition rule: prompts are not secret stores** — OWASP names this directly: LLM07:2025
    System Prompt Leakage, the risk that a "hidden" system prompt is treated as a secure container
@@ -329,12 +333,11 @@ Each: why it matters, the failure mode if skipped, maturity, lead citation.
   untrusted content only as data); version control, code review, and rollback as engineering
   discipline applied to prompts; "prompts are not secret stores" as a design rule.
 - **Established:** prompt caching mechanics as a vendor-documented capability (though specific
-  thresholds are volatile); few-shot examples as a capability; that OpenAI documents an intended
-  instruction hierarchy.
+  thresholds are volatile); few-shot examples as a capability.
 - **Emerging / model-specific:** the compliance-placement heuristic for where the output contract
   belongs in a long prompt (each vendor's own guidance for its own model family under specific
-  conditions, not a settled provider-independent rule); cross-vendor parity for the instruction
-  hierarchy (unconfirmed for Anthropic and Google); prompt-specific golden-set regression testing
+  conditions, not a settled provider-independent rule); instruction-hierarchy adherence (trained
+  intent at OpenAI and Anthropic, not a runtime guarantee); prompt-specific golden-set regression testing
   as its own discipline, pending the author's production-grounding ruling.
 - **Contested:** persona prompting as a reliable, task-general quality lever (mixed evidence,
   task-dependent); "more few-shot examples always helps" as a default habit; any claim that a
@@ -347,11 +350,11 @@ True synonyms — names other sources use for this chapter's subject, each with 
 - **prompt architecture** — Gulli & Nawalgaria, *Building AI Agents* (public draft manuscript), ch.
   2 title.[^gulli-ch2]
 - **prompt composition** — general practitioner usage; not attributable to one source.
-- **prompt versioning** — vendor/practitioner term of art (Braintrust, LangWatch, PromptLayer
-  product documentation all use it directly).
+- **prompt versioning** — vendor/practitioner term of art (Langfuse's "Prompt Version Control"
+  uses it directly).[^langfuse]
 - **prompt management** — the umbrella term the vendor-tooling ecosystem uses for this chapter's
   lifecycle half (Vertex AI's own feature name is "Prompt management";[^vertex-promptmgmt]
-  LangSmith, Langfuse, and PromptLayer all use the same term for their product category).
+  Langfuse files its versioning under "prompt management" too).[^langfuse]
 - **prompt lifecycle management** — practitioner/vendor phrasing for the same idea, used
   interchangeably with "prompt versioning" across the same tooling cluster.
 - **PromptOps** — practitioner/vendor framing analogous to DevOps; no single canonical origin,
@@ -386,10 +389,10 @@ worth a mention but not a stand-in for the chapter's title:
 ## Reader-verifiable anchors
 
 - **Two coding agents, two different answers to "which file is the versioned prompt," both
-  checkable today.** Anthropic's current documentation states plainly that "Claude Code reads
-  `CLAUDE.md`, not `AGENTS.md`," with the supported bridge for a repository that already
-  standardized on `AGENTS.md` being either a `@AGENTS.md` import line inside a `CLAUDE.md` file or
-  a plain symlink (`ln -s AGENTS.md CLAUDE.md`).[^cc-memory] OpenAI's Codex takes the opposite
+  checkable today.** Anthropic's current documentation (re-verified 2026-11) says Claude Code reads
+  `AGENTS.md` when no `CLAUDE.md` exists and, by default, only `CLAUDE.md` when both do; a
+  **Project instructions** setting in `/config` can load both, and a `CLAUDE.md` can import
+  `AGENTS.md` with `@AGENTS.md`.[^cc-memory] OpenAI's Codex takes the opposite
   design: it reads layered `AGENTS.md` files (and an `AGENTS.override.md` variant that takes
   precedence at each level), discovered from a global scope down through the project's directory
   tree and concatenated root-to-leaf, so files closer to the working directory override earlier
@@ -486,7 +489,7 @@ Design Patterns to Production*, public draft manuscript (foreword dated August 2
 > verify. The Model Spec is an intended-behavior document, not a verified account of current model
 > behavior; quote its own caveat rather than imply the hierarchy is guaranteed in production.
 
-## Second-reviewer pass (Codex, 2026-09-05)
+## Second-reviewer pass (2026-09-05)
 
 Every finding below was checked against a primary source before being accepted, partially
 accepted, or declined; none was applied on the reviewer's word alone.
@@ -611,13 +614,15 @@ prompts unambiguously, especially when your prompt mixes instructions, context, 
 variable inputs. Wrapping each type of content in its own tag... reduces misinterpretation."
 <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices>
 [^anthropic-cache]: Anthropic, "Prompt caching" documentation. Up to 4 cache breakpoints per
-request; minimum cacheable length varies by model family (roughly 512-4,096 tokens as of this
-sweep, 2026-09); default 5-minute TTL, refreshed on each cache hit, with an optional 1-hour TTL at
+request; minimum cacheable length varies by model family (re-check the live page; do not
+freeze it); `tools`, `system`, then `messages` form the cached prefix; automatic caching is
+offered alongside explicit breakpoints (verified 2026-11); default 5-minute TTL, refreshed on each cache hit, with an optional 1-hour TTL at
 additional cost. <https://platform.claude.com/docs/en/build-with-claude/prompt-caching>
-[^anthropic-longctx]: Anthropic, "Long context prompting tips." For prompts with long (~20k+ token)
-documents: place documents near the top of the prompt; place instructions and the query after the
-document, which measurably improves compliance and response quality.
-<https://docs.anthropic.com/en/docs/long-context-window-tips>
+[^anthropic-longctx]: Anthropic, "Prompting best practices," long-context section (verified
+2026-11; the old "Long context prompting tips" URL redirects here). For "large documents or
+data-rich inputs (20k+ tokens)," put long documents near the top; "Queries at the end can improve
+response quality by up to 30 percent in tests, especially with complex, multidocument inputs."
+<https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices>
 [^anthropic-console]: Anthropic, "Evaluate prompts in the developer console." Manually add or
 import test cases from a CSV, or auto-generate them; compare the outputs of two or more prompts
 side by side; have subject matter experts grade response quality on a 5-point scale. Does not, on
@@ -625,10 +630,9 @@ its own, establish a formal saved-version library or a one-click deployment gate
 the test-generation, comparison, and grading workflow it demonstrates.
 <https://claude.com/blog/evaluate-prompts>
 [^openai-cache]: OpenAI, "Prompt caching" API guide (verified 2026-09). Minimums and breakpoint
-support differ by model generation: models from GPT-5.6 onward use a roughly 1,024-visible-token
-minimum and support explicit cache breakpoints; GPT-5.5 and earlier models generally require
-roughly 2,048 tokens, place breakpoints implicitly at regular intervals, and do not support
-explicit breakpoints. Cite the live doc; these thresholds move with each model generation.
+support differ by model generation; newer models add explicit breakpoints
+(`prompt_cache_options`) and bill cache writes above the uncached rate; tool definitions are part
+of the eligible prefix (re-verified 2026-11). Cite the live doc; these thresholds move with each model generation.
 <https://developers.openai.com/api/docs/guides/prompt-caching>
 [^openai-gpt41]: OpenAI, "GPT-4.1 Prompting Guide." Instructions placed at both the start and end
 of a long context outperform placing them once; if placed once, above the content beats below.
@@ -644,7 +648,7 @@ Vertex AI Prompt" SDK sample (verified 2026-09). A saved prompt version bundles 
 prompt contents, variables, generation configuration, system instruction, and safety settings as
 one unit via `create_version`/`get_version`; the documentation set separately names "List available
 prompt versions" and "Restore a version of a prompt" as supported operations. Tool-definition
-bundling was not independently confirmed by this sweep (see Open Questions).
+bundling was not independently confirmed by this sweep (see Author-only questions).
 <https://docs.cloud.google.com/vertex-ai/generative-ai/docs/model-reference/prompt-classes>;
 <https://docs.cloud.google.com/vertex-ai/generative-ai/docs/samples/generativeaionvertexai-prompt-template-create-generate-save>
 [^12factor2]: HumanLayer, "12-Factor Agents" (2025). Factor 2, "Own your prompts": treat prompts
@@ -674,13 +678,13 @@ Sensitivity to Spurious Features in Prompt Design, or: How I Learned to Start Wo
 Prompt Formatting," ICLR 2024. Meaning-preserving formatting changes swing task accuracy by up to
 76 points (LLaMA-2-13B); the FORMATSPREAD metric. <https://arxiv.org/abs/2310.11324>
 [^dspy]: Khattab, O. et al., "DSPy: Compiling Declarative Language Model Calls into Self-Improving
-Pipelines," 2023. A framework and compiler that optimizes prompts and few-shot demonstrations
+Pipelines," arXiv 2023; ICLR 2024. A framework and compiler that optimizes prompts and few-shot demonstrations
 against a metric rather than by hand. <https://arxiv.org/abs/2310.03714>
 [^miprov2]: Opsahl-Ong, K. et al., "Optimizing Instructions and Demonstrations for Multi-Stage
-Language Model Programs," 2024. The paper's own abstract introduces the algorithm as "MIPRO";
+Language Model Programs," EMNLP 2024. The paper's own abstract introduces the algorithm as "MIPRO";
 DSPy's shipped library implements it as the `MIPROv2` optimizer class. Cite the paper for "MIPRO,"
 the library docs for "MIPROv2." <https://arxiv.org/abs/2406.11695>
-[^opro]: Yang, C. et al., "Large Language Models as Optimizers" (OPRO), 2023. An LLM iteratively
+[^opro]: Yang, C. et al., "Large Language Models as Optimizers" (OPRO), arXiv 2023; ICLR 2024. An LLM iteratively
 proposes and scores candidate prompts against a task metric; reported gains up to 8% on GSM8K and
 up to 50% on Big-Bench Hard over human-designed prompts. <https://arxiv.org/abs/2309.03409>
 [^gepa]: Agrawal, L. et al., "GEPA: Reflective Prompt Evolution Can Outperform Reinforcement
@@ -688,8 +692,10 @@ Learning," ICLR 2026 Oral. Natural-language reflection over sampled trajectories
 Cite v2 of the preprint; any specific benchmark percentage belongs to 9.7, not this chapter's
 one-sentence pointer. <https://arxiv.org/abs/2507.19457>
 [^cc-memory]: Anthropic, Claude Code documentation, "How Claude remembers your project" (memory
-docs, verified 2026-09). States plainly that Claude Code reads `CLAUDE.md`, not `AGENTS.md`; the
-supported bridge is a `@AGENTS.md` import inside `CLAUDE.md`, or a symlink.
+docs, re-verified 2026-11; the 2026-09 reading is superseded). By default Claude Code reads
+`AGENTS.md` when no `CLAUDE.md` exists and only `CLAUDE.md` when both do; the **Project
+instructions** setting in `/config` can load both together; a `CLAUDE.md` can import `AGENTS.md`
+with `@AGENTS.md`.
 <https://code.claude.com/docs/en/memory>
 [^codex-agentsmd]: OpenAI, Codex `AGENTS.md` configuration documentation (verified 2026-09). Codex
 discovers `AGENTS.override.md` (checked first) and `AGENTS.md` at a global scope and at each
@@ -711,6 +717,15 @@ sources only. Patched versions for the original fix: `langchain-core` 1.0.7 (1.0
 (0.3.x line). CVSS 8.3; risk is highest for applications accepting untrusted template *structure*,
 not merely untrusted variable values.
 <https://github.com/langchain-ai/langchain/security/advisories/GHSA-6qv9-48xg-fc7f>
+[^langfuse]: Langfuse, "Prompt Version Control" (verified 2026-11). Versions get automatic IDs; labels such as `production` point at a version, and rollback moves the label. "Protected prompt labels" (only admins and owners may move a protected label) are listed as Enterprise or a paid add-on, not available on the free tiers; the repository is MIT licensed except its `ee` folders. <https://langfuse.com/docs/prompt-management/features/prompt-version-control>; <https://github.com/langfuse/langfuse>
+[^wallace-hierarchy]: Wallace, E., Xiao, K., Leike, R., Weng, L., Heidecke, J., Beutel, A., "The
+Instruction Hierarchy: Training LLMs to Prioritize Privileged Instructions," arXiv:2404.13208,
+April 2024. Trains models to follow higher-privileged instructions (system) over lower ones (user,
+then tool output and third-party text) on conflict. <https://arxiv.org/abs/2404.13208>
+[^anthropic-constitution]: Anthropic, "Claude's Constitution" (published January 2026; verified
+2026-11). Principals are Anthropic, operators, and users; operators generally get more trust than
+users, but "This is not a strict hierarchy, however," and users keep protections operators cannot
+override. <https://www.anthropic.com/constitution>
 [^gulli-ch2]: Gulli, A. and Nawalgaria, A., *Building AI Agents: From Design Patterns to
 Production*, public draft manuscript (foreword dated August 2026), ch. 2, "Prompt Architecture."
 Author names verified directly against the manuscript's own front matter (Antonio Gulli and Anant
@@ -718,5 +733,57 @@ Nawalgaria); no confirmed final publisher or year was found by this sweep, so th
 dated public draft rather than asserting a publication year. The four-layer decomposition
 (Identity / Instructions / Context Injection / Output Constraints) is the manuscript's own
 organizing structure for this material; attributed and reordered here by cache stability rather
-than reproduced as given. Public manuscript export:
-<https://docs.google.com/document/d/1keM4ZbbfVmdsq3EAkbAliIegOpnnuBf-_KpD4oDOF0o/export?format=txt>
+than reproduced as given. The manuscript link no longer resolves (checked 2026-11-28), so the
+chapter no longer cites it; kept here as a dated research note.
+
+## Second-engine review (post-draft)
+
+An independent review of the finished chapter, its companion code, and this map raised 15
+findings. Each was checked against the primary source before a disposition was logged.
+
+1. **Instruction hierarchy.** ACCEPTED-MODIFIED. Wallace et al. (arXiv:2404.13208) and Anthropic's
+   January 2026 constitution are now cited in item 3 and the chapter. The review called Anthropic's
+   ordering a strict subordination; the constitution itself says "This is not a strict hierarchy,"
+   so both files quote that. Maturity for hierarchy adherence moves to Emerging.
+2. **"The last step" on the pipeline.** ACCEPTED. Brand-voice polish is step 8 of nine in the
+   carrier bible; the chapter now says so.
+3. **Unverified draft-manuscript footnote.** ACCEPTED-MODIFIED. The manuscript link no longer
+   resolves, so a reader cannot re-verify the layer names. The chapter drops the attribution;
+   this map keeps a dated note.
+4. **`CLAUDE.md` / `AGENTS.md` anchor.** ACCEPTED. Re-verified the memory docs: `AGENTS.md` loads
+   when no `CLAUDE.md` exists, only `CLAUDE.md` loads by default when both do, and a
+   **Project instructions** setting in `/config` can load both. Anchor, map footnote, and chapter
+   footnote updated.
+5. **Repository versus hosted registry.** ACCEPTED-MODIFIED. One coupling sentence added to item 5
+   and the chapter. Langfuse lists protected labels as Enterprise or a paid add-on (Enterprise
+   Edition when self-hosted), so the chapter says "paid tiers" rather than naming the `ee` folder.
+6. **Caching omissions and frozen numbers.** ACCEPTED. Tool definitions inside the cached prefix
+   and Anthropic's automatic caching are now stated; the frozen `0.1x` multiplier and the OpenAI
+   token thresholds are removed. The review's per-model figures were correct and are deliberately
+   not frozen into prose.
+7. **Thesis.** ACCEPTED-MODIFIED. Gloss and map header now carry the contested claim (a prompt's
+   behavior depends on the model and settings pinned beside it, so the record is the unit), phrased
+   without the suggested "is not X" construction.
+8. **Lens line and maturity.** ACCEPTED. Grounding is now `companion repo + research`; the maturity
+   line states that golden-set gating is still emerging (the Stage 1.6 default); persona prompting
+   is called contested in the prose. No production claim was added.
+9. **Test path, code and fencing.** ACCEPTED-MODIFIED. The callout path is fixed, and the prose now
+   says the tags give structure and do not stop hostile input (4.6). The rule-3 placement, the
+   undeclared-key behaviour of `render()`, and the "tags below" wording are code changes,
+   specified for the code pass.
+10. **Model Spec revision.** REJECTED. The 2026-08-18 revision already lists Root, System,
+    Developer, User, Guideline; so does 2026-10-29. The cited URL matches the tier names.
+11. **Diagram missing the composition half.** REJECTED. Lane 1 already shows stable instructions
+    and per-call data kept apart by the render step; a cache-boundary label would add a second idea
+    to a diagram that carries one.
+12. **Map length and dangling references.** ACCEPTED-MODIFIED. The two dangling section pointers and
+    the stale stub claim are fixed. Cutting the body to its ~1,500-word budget is a rewrite, left as
+    known debt rather than done in a fix pass.
+13. **Venues and stale URL.** ACCEPTED. DSPy (ICLR 2024), OPRO (ICLR 2024), and MIPRO (EMNLP 2024)
+    venues added; the long-context source is synced with the chapter. OpenAI's `AGENTS.md`
+    documentation URL still resolves and is kept.
+14. **Aliases and uncited vendor names.** ACCEPTED-MODIFIED. Uncited vendor names are dropped from
+    the alias notes in favour of the cited Langfuse source. New aliases are not added: aliases need
+    author sign-off, so `prompt templating` and `prompt registry` are parked for the PR checklist.
+15. **Budget headroom and catalogs.** ACCEPTED-MODIFIED. The chapter was trimmed to fit the 2,800
+    argued-word ceiling after the fixes. Catalog rows are out of scope for this pass.
