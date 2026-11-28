@@ -21,10 +21,14 @@ def edit_fn(text: str) -> str:
     reply = client.responses.create(
         model="gpt-6.2-sol", instructions=EDIT_PROMPT, input=text
     )
-    # status "incomplete" means cut off (reasoning tokens count against the
-    # cap too): refuse it, and polish_checked keeps the original.
-    if reply.status == "incomplete":
-        raise RuntimeError("editing pass cut off; keep the unpolished text")
+    # Anything but "completed" is refused (reasoning tokens count against the
+    # cap too); polish_checked keeps the original.
+    if reply.status != "completed":
+        reason = getattr(reply.incomplete_details, "reason", None)
+        raise RuntimeError(
+            f"editing pass did not finish ({reply.status}, {reason}); "
+            "keep the unpolished text"
+        )
     return reply.output_text
 
 

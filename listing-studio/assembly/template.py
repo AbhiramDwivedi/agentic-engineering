@@ -15,8 +15,9 @@ class Slot:
 
 
 # Code owns the layout. The model never decides what sections exist or in
-# what order; it only fills the slots.
-LAUNCH_TEMPLATE = [
+# what order; it only fills the slots. The listing page: sections mostly
+# from steps 4 and 5.
+LISTING_TEMPLATE = [
     Slot("description", "Description"),
     Slot("specs", "Specifications"),
     Slot("bullets", "Highlights"),

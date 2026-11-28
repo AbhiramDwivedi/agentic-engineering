@@ -9,11 +9,11 @@ import py_compile
 import pytest
 from pydantic import ValidationError
 
-from assembly.checks import find_conflicts, find_repeats
+from assembly.checks import Conflict, find_conflicts, find_repeats
 from assembly.gate import publish_gate
 from assembly.polish import fidelity_diff, polish_checked
 from assembly.schemas import SectionResult, from_reply, from_worker
-from assembly.template import LAUNCH_TEMPLATE, assemble
+from assembly.template import LISTING_TEMPLATE, assemble
 from fan_out.schemas import WorkerResult
 
 PKG = os.path.join(os.path.dirname(__file__), "..", "assembly")
@@ -38,7 +38,7 @@ def all_ok():
 
 def test_layout_is_fixed_by_template_not_arrival_order():
     results = dict(reversed(list(all_ok().items())))
-    text = assemble(LAUNCH_TEMPLATE, results).text
+    text = assemble(LISTING_TEMPLATE, results).text
     heads = [h for h in text.split("\n") if h.startswith("## ")]
     assert heads == [
         "## Description", "## Specifications", "## Highlights",
@@ -47,21 +47,21 @@ def test_layout_is_fixed_by_template_not_arrival_order():
 
 
 def test_source_ids_survive_assembly():
-    text = assemble(LAUNCH_TEMPLATE, all_ok()).text
+    text = assemble(LISTING_TEMPLATE, all_ok()).text
     assert "[src:spec-specs]" in text
 
 
 def test_failed_required_section_blocks_publishing():
     results = all_ok()
     results["prop65"] = SectionResult(section_id="prop65", status="failed", reason="timeout")
-    a = assemble(LAUNCH_TEMPLATE, results)
+    a = assemble(LISTING_TEMPLATE, results)
     assert a.blocked == ["prop65"]
     reasons = publish_gate(a, a.text, {f"spec-{s}" for s in BODIES})
     assert "required section missing: prop65" in reasons
 
 
 def test_failed_optional_section_is_marked_omitted():
-    a = assemble(LAUNCH_TEMPLATE, all_ok())
+    a = assemble(LISTING_TEMPLATE, all_ok())
     assert a.omitted == ["faq"] and a.blocked == []
 
 
@@ -69,14 +69,24 @@ def test_truncated_section_is_not_ok():
     r = from_reply("bullets", "Dual motor lift. Holds", "max_tokens", ["s"])
     assert r.status == "truncated"
     assert from_reply("bullets", "done.", "end_turn", ["s"]).status == "ok"
-    assert from_reply("bullets", "x", "incomplete", ["s"]).status == "truncated"
-    a = assemble(LAUNCH_TEMPLATE, {**all_ok(), "bullets": r})
+    assert from_reply("bullets", "x", "max_output_tokens", ["s"]).status == "truncated"
+    for stop in ("stop_sequence", "completed"):
+        assert from_reply("bullets", "x", stop, ["s"]).status == "ok"
+    for stop in ("refusal", "pause_turn", "content_filter"):
+        f = from_reply("bullets", "x", stop, ["s"])
+        assert (f.status, f.body, f.reason) == ("failed", "", f"abnormal stop ({stop})")
+    a = assemble(LISTING_TEMPLATE, {**all_ok(), "bullets": r})
     assert a.blocked == ["bullets"]
 
 
 def test_from_worker_wraps_fan_out_result():
-    good = from_worker(WorkerResult(deliverable_id="specs", ok=True, content="x"), ["a"])
-    bad = from_worker(WorkerResult(deliverable_id="specs", ok=False, error="boom"), ["a"])
+    good = from_worker(
+        WorkerResult(deliverable_id="listing", ok=True, content="x"), "specs", ["a"]
+    )
+    bad = from_worker(
+        WorkerResult(deliverable_id="listing", ok=False, error="boom"), "specs", ["a"]
+    )
+    assert good.section_id == "specs"
     assert (good.status, good.source_ids) == ("ok", ["a"])
     assert (bad.status, bad.reason, bad.body) == ("failed", "boom", "")
 
@@ -115,7 +125,7 @@ def test_repeated_selling_point_detected():
 
 
 def test_failed_editing_call_keeps_unpolished_text():
-    text = assemble(LAUNCH_TEMPLATE, all_ok()).text
+    text = assemble(LISTING_TEMPLATE, all_ok()).text
 
     def cut_off(t):
         raise RuntimeError("editing pass cut off")
@@ -130,43 +140,71 @@ def test_context_window_stop_is_truncated():
 
 
 def test_polish_that_rewords_is_accepted():
-    text = assemble(LAUNCH_TEMPLATE, all_ok()).text
+    text = assemble(LISTING_TEMPLATE, all_ok()).text
     out, problems = polish_checked(lambda t: t.replace("lifts smoothly", "glides up"), text)
     assert problems == [] and out != text
 
 
 def test_polish_that_changes_a_number_is_rejected():
-    text = assemble(LAUNCH_TEMPLATE, all_ok()).text
+    text = assemble(LISTING_TEMPLATE, all_ok()).text
     out, problems = polish_checked(lambda t: t.replace("250", "300"), text)
     assert out == text
     assert "dropped '250'" in problems and "added '300'" in problems
 
 
 def test_polish_that_drops_prop65_notice_is_rejected():
-    text = assemble(LAUNCH_TEMPLATE, all_ok()).text
+    text = assemble(LISTING_TEMPLATE, all_ok()).text
     cut = text.split("## California")[0]
     out, problems = polish_checked(lambda t: cut, text)
     assert out == text and problems
 
 
 def test_polish_that_loses_a_source_id_is_rejected():
-    text = assemble(LAUNCH_TEMPLATE, all_ok()).text
+    text = assemble(LISTING_TEMPLATE, all_ok()).text
     assert fidelity_diff(text, text.replace("[src:spec-specs]", ""))
 
 
 def test_gate_passes_clean_page():
-    a = assemble(LAUNCH_TEMPLATE, all_ok())
+    a = assemble(LISTING_TEMPLATE, all_ok())
     assert publish_gate(a, a.text, {f"spec-{s}" for s in BODIES}) == []
 
 
 def test_gate_catches_leaks_unknown_ids_and_length():
-    a = assemble(LAUNCH_TEMPLATE, all_ok())
+    a = assemble(LISTING_TEMPLATE, all_ok())
     bad = a.text + " {{price}} <tool_call> [src:ghost]"
     reasons = publish_gate(a, bad, {f"spec-{s}" for s in BODIES})
     assert "leaked text: {{" in reasons
     assert "leaked text: <tool_call" in reasons
     assert "unknown source id: ghost" in reasons
     assert any(r.startswith("length out of bounds") for r in publish_gate(a, "short", set()))
+
+
+def test_unresolved_conflict_blocks_publishing_but_resolved_does_not():
+    a = assemble(LISTING_TEMPLATE, all_ok())
+    ids = {f"spec-{s}" for s in BODIES}
+    open_ = Conflict("weight", {"description": "250", "bullets": "300"}, None)
+    done = Conflict("size", {"description": "60x28", "specs": "60x30"}, "60x30")
+    assert "unresolved conflict: weight" in publish_gate(a, a.text, ids, conflicts=[open_])
+    assert publish_gate(a, a.text, ids, conflicts=[done]) == []
+
+
+def test_gate_blocks_section_without_sources():
+    results = {**all_ok(), "specs": SectionResult(section_id="specs", status="ok", body=BODIES["specs"])}
+    a = assemble(LISTING_TEMPLATE, results)
+    assert "section without sources" in publish_gate(a, a.text, {f"spec-{s}" for s in BODIES})
+
+
+def test_truncated_prop65_blocks_publishing():
+    r = from_reply("prop65", "WARNING: this prod", "max_tokens", ["s"])
+    a = assemble(LISTING_TEMPLATE, {**all_ok(), "prop65": r})
+    reasons = publish_gate(a, a.text, {f"spec-{s}" for s in BODIES})
+    assert "required section missing: prop65" in reasons
+
+
+def test_failed_faq_is_omitted_not_blocked():
+    faq = SectionResult(section_id="faq", status="failed", reason="timeout")
+    a = assemble(LISTING_TEMPLATE, {**all_ok(), "faq": faq})
+    assert a.omitted == ["faq"] and a.blocked == []
 
 
 @pytest.mark.parametrize(

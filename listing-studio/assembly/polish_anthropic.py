@@ -24,9 +24,12 @@ def edit_fn(text: str) -> str:
         system=EDIT_PROMPT,
         messages=[{"role": "user", "content": text}],
     )
-    # Cut off mid-page: refuse it, and polish_checked keeps the original.
-    if reply.stop_reason in ("max_tokens", "model_context_window_exceeded"):
-        raise RuntimeError("editing pass cut off; keep the unpolished text")
+    # Cut off, refused or paused: refuse it, and polish_checked keeps the original.
+    if reply.stop_reason not in ("end_turn", "stop_sequence"):
+        raise RuntimeError(
+            f"editing pass did not finish ({reply.stop_reason}); "
+            "keep the unpolished text"
+        )
     return next(b.text for b in reply.content if b.type == "text")
 
 

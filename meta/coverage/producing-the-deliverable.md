@@ -1,14 +1,14 @@
 # Coverage map: Synthesis (chapter 6.2)
 
 > Research-derived spec for what the chapter must cover. Angles run: vendor docs (Anthropic,
-> OpenAI), academic, skeptical read, alias sweep, everyday-engineer. Skipped: OWASP (3.3 and 4.6
-> own injection depth). Review and trim **Must-cover**; that sets scope. Bar: definitive but tight.
+> OpenAI), academic, skeptical read, alias sweep, everyday-engineer. OWASP: LLM05:2025 Improper
+> Output Handling is cited here for escaping assembled text; 4.6 keeps LLM01 injection depth. Review and trim **Must-cover**; that sets scope. Bar: definitive but tight.
 
 ## Thesis, litmus, budget
 
-**Thesis.** Multi-part model output fails at the seams, not inside the parts, so code must own
-layout, order, source ids and fact checks, and the model fills bounded slots and runs at most one
-diff-verified editing pass.
+**Thesis.** Parts written in isolation fail where they meet, so code must own assembly,
+provenance and the publish gate, and any whole-page rewrite must survive a deterministic fact
+diff or be thrown away.
 
 **Litmus: your code decides.** Layout, ordering, citation ids, checks and the publish gate are
 code. The editing pass is a single call over assembled text with no control-flow decision, so it
@@ -35,7 +35,8 @@ Eight items. `[+]` = new ground (the stub is empty).
    blocks and compliance footers come from the template. *Skip it:* one giant generation drifts,
    truncates, cannot be partly re-run, and a required block goes missing unnoticed. Anthropic's
    sectioning: independent subtasks, outputs "aggregated programmatically." LongWriter's
-   AgentWrite (arXiv:2408.07055) is the outline-then-section precedent for long output. Slot
+   AgentWrite (arXiv:2408.07055) is a model-planned outline-then-section precedent for long output
+   (it backs splitting long output, not code-owned templates). Slot
    schemas are 2.2; a mention. **Standard.**
 2. **Citation carry-through** `[+]`: the source id is a field that travels from worker to final
    page, surviving reorder, merge and rewrite. Prefer API-level citations: Anthropic's return
@@ -44,7 +45,10 @@ Eight items. `[+]` = new ground (the stub is empty).
    in your own schema and verify in code. A valid pointer is not entailment: Liu, Zhang, Liang
    (arXiv:2304.09848) find 51.5 percent of sentences fully supported and 74.5 percent citation
    precision in 2023 search engines (directional), so a rewrite can break a claim while the id
-   stays. **Established** (carry-through); **Emerging** (entailment checking).
+   stays. ALCE (Gao et al., EMNLP 2023, arXiv:2305.14627): on ELI5 the best models lack complete
+   citation support 50% of the time; per-claim `{claim, source_ids}` is the upgrade path from
+   section-level tags. **Standard** (ids as a struct field); **Emerging** (vendor API
+   citations, documented by one vendor here; entailment checking).
 3. **The editing pass, diff-checked** `[+]`: one call over the whole so voice, units and name
    spellings are uniform. It may reword, not add or delete facts; its output is diffed against
    its input for numbers, names and cited ids. Pass summaries plus the fact table, not full
@@ -55,12 +59,13 @@ Eight items. `[+]` = new ground (the stub is empty).
    Detect in code (normalized n-gram or embedding overlap), reword with a model only where
    flagged. *Skip it:* padded output. **Standard** (detection); **Emerging** (model rewrite).
 5. **Contradiction checks and a resolution policy** `[+]`: parts written blind disagree. Extract
-   a small typed fact table per section and compare in code (**Established**; extraction from
-   free text is lossy), or have a model read pairs (**Emerging**). Mündler et al.
+   a small typed fact table per section and compare in code (**Emerging**: extraction from
+   free text is lossy and no extraction benchmark was cited; structured fact fields are the fix), or have a model read pairs (**Emerging**). Mündler et al.
    (arXiv:2305.15852) measured self-contradiction inside one model's output (17.7 percent of
    ChatGPT sentences, 2023), an intra-generation baseline, not a cross-worker benchmark. The
    chapter must say what happens on a hit: canonical-source precedence, surface the conflict, or
-   escalate (4.3). Never average it away.
+   escalate (4.3). Never average it away. A winner still needs the losing slot patched or re-run,
+   and canonical supplier facts in every worker prompt prevent conflicts upstream.
 6. **Long output and truncation** `[+]`: the output window is smaller than the input window.
    LongWriter reports models struggling past about 2,000 words of output (2024, directional).
    Treat `stop_reason == "max_tokens"` as truncation, not a result: Anthropic says raise the
@@ -72,13 +77,14 @@ Eight items. `[+]` = new ground (the stub is empty).
    through the coordinator loses detail, write each part to external storage and pass references
    (Anthropic: subagents "pass lightweight references back," avoiding the "game of telephone").
    Stuff-in-one-window versus collapse-in-stages is plain engineering; no framework citation
-   opened. **Established.**
+   opened. **Emerging** (one vendor post).
 8. **Partial failure and the publish gate** `[+]`: a failed or truncated section returns a typed
    `SectionResult` (ok, failed, truncated, reason), never an exception or empty string spliced
    in. Policy: refuse to publish with a required section missing; mark an optional one omitted.
    Gate: slots filled, no leaked placeholders or tool-call text, ids resolve, length in bounds,
    then a person approves the irreversible. *Skip it:* a clipped or fabricated page ships.
-   **Standard**; depth is 4.3 and 4.4.
+   Treat any stop other than a normal finish as not ok (`refusal`, `pause_turn`, a non-`completed`
+   Responses status), not just token caps. **Standard**; depth is 4.3 and 4.4 (plain text).
 
 ## Mention-and-link
 
@@ -96,13 +102,16 @@ layout engines, PDF and CMS publishing; fine-tuning for long output (8.3).
 ## Maturity summary
 
 - **Standard:** template-owned assembly; `max_tokens` as truncation; typed partial failure; dedup detection.
-- **Established:** citation carry-through; fact-table comparison; external references.
-- **Emerging:** entailment after rewrite; fidelity of the editing pass; model contradiction
+- **Standard (added):** source ids carried as a struct field.
+- **Established:** none at chapter level after the post-draft review.
+- **Emerging:** fact-table comparison over extracted prose facts; external references; vendor API
+  citations (one vendor cited); entailment after rewrite; fidelity of the editing pass; model contradiction
   detection and dedup rewrite; STORM (arXiv:2402.14207, a research system, not a product pattern).
 - **Contested:** none. Avoid any "one prompt writes the whole polished document" framing.
 
-Chapter verdict: **Established**. Argue the sub-claims: code-owned assembly is Standard, the
-editing pass is Emerging.
+Chapter verdict: **Standard (code-owned assembly) / Emerging (model-driven seam checks and the
+editing pass)**, a split headline as in 3.3 and 6.3. This supersedes Stage 1.6 ruling 1
+(Established); author confirms in the PR.
 
 ## Aliases
 
@@ -111,7 +120,9 @@ Verified: **fan-in**, **aggregation** (Anthropic, "aggregated programmatically")
 output assembly, deliverable assembly. "Citation agent" is a downstream stage in that post, not
 a synonym; dropped. **Chain of Density** (Adams et al., arXiv:2309.04269, 8 Sep 2023) is a
 neighbour, "see also." Not swept (unopened): LangChain/LangGraph, Google ADK, OpenAI, 12-Factor,
-Gulli rows for this home.
+Gulli rows for this home. Post-draft candidates (author sign-off, not in the chapter): Google ADK's
+parallel-agents page names its combining agent `SynthesisAgent`, commented "Merger Agent"
+(verified); LangGraph "reduce" and Gulli "aggregator" are claimed by the review but unopened.
 
 ## Reader-verifiable anchors
 
@@ -133,7 +144,8 @@ No public multi-agent assembly postmortem found. Nearest: Anthropic's telephone-
 ## Carrier
 
 Listing Studio step 7 into step 8: the listing page, one of the three `launch_package`
-deliverables (listing, email, ad copy), is assembled from its sections, then gets the brand-voice polish. Beats use canonical Aldsworth desk attributes: description says
+deliverables (listing, email, ad copy), is assembled from its sections (mostly written in steps 4
+and 5; 3.3's `deliverable_id`s name package deliverables, never page slots), then gets the brand-voice polish. Beats use canonical Aldsworth desk attributes: description says
 `desktop_size_in` 60x28 while the spec block says 60x30 (contradiction); the polish pass turns
 `weight_capacity_lbs` 250 into 300, or drops the Prop 65 warning (fidelity diff catches it);
 description, bullets and FAQ repeat one selling point (dedup). Category scout (research
@@ -150,16 +162,19 @@ provider tabs for the one call that matters.
 ## Sources
 
 Anthropic, "Building effective agents"; "How we built our multi-agent research system"
-(anthropic.com/engineering/multi-agent-research-system); Citations docs; "Handling stop reasons"
+(anthropic.com/engineering/multi-agent-research-system); Citations docs; "Stop reasons and fallback"
 (platform.claude.com/docs/en/build-with-claude/handling-stop-reasons); structured outputs docs
 (for slot schemas, 2.2); OpenAI reasoning guide (developers.openai.com/api/docs/guides/reasoning).
 Adams et al., "From Sparse to Dense: GPT-4 Summarization with Chain of Density Prompting,"
-arXiv:2309.04269. Bai et al., "LongWriter: Unleashing 10,000+ Word Generation from Long Context
+NewSum workshop 2023, arXiv:2309.04269. Bai et al., "LongWriter: Unleashing 10,000+ Word Generation from Long Context
 LLMs," arXiv:2408.07055. Shao et al., "Assisting in Writing Wikipedia-like Articles From Scratch
-with Large Language Models," arXiv:2402.14207. Mündler et al., "Self-contradictory
+with Large Language Models," NAACL 2024, arXiv:2402.14207. Mündler et al., "Self-contradictory
 Hallucinations of Large Language Models: Evaluation, Detection and Mitigation," arXiv:2305.15852.
-Liu et al., "Lost in the Middle: How Language Models Use Long Contexts," arXiv:2307.03172. Liu,
-Zhang, Liang, "Evaluating Verifiability in Generative Search Engines," arXiv:2304.09848.
+Liu et al., "Lost in the Middle: How Language Models Use Long Contexts," TACL, arXiv:2307.03172. Liu,
+Zhang, Liang, "Evaluating Verifiability in Generative Search Engines," Findings of EMNLP 2023,
+arXiv:2304.09848. Gao et al., "Enabling Large Language Models to Generate Text with Citations,"
+EMNLP 2023, arXiv:2305.14627. OWASP, "LLM05:2025 Improper Output Handling"
+(genai.owasp.org/llmrisk/llm052025-improper-output-handling/).
 
 > **Verify before quoting:** 17.7, 51.5, 74.5 percent and 2,000-word figures are 2023 and 2024
 > era; the citations-versus-structured-outputs incompatibility is volatile. The stop-reasons
@@ -276,7 +291,7 @@ Cold reader:
 - Three restatements before the first listing: fixed (thesis cuts).
 - `launch_package` and "step 7, 8, 9" callouts without introduction: fixed, glossed.
 
-Second-engine review (OpenAI Codex, on the draft):
+Second-engine review (on the draft):
 
 1. "Both errors leave you with the unpolished page" is false for misses: fixed; prose now says a miss ships the changed text, names the number-swap case, and advises keeping must-not-change text out of the pass.
 2. Conflicts do not feed the gate; gate checks pre-edit slot status: softened. The prose never claimed the gate consumes conflicts; unresolved ones go to a person. Wiring them into the gate is a design change beyond reconcile scope.
@@ -293,3 +308,53 @@ Second-engine review (OpenAI Codex, on the draft):
 13. Alias sweep unfinished: rejected for this stage; aliases ship at their conservative default and are on the author checklist.
 14. Footnote 4 title stale; Citations limitation hedged: fixed both.
 15. Off-carrier incident: cut; the set-difference line kept in the citation gotcha.
+
+## Second-engine review (post-draft)
+
+Each finding was checked against the primary source (vendor docs, papers, the carrier bible, the
+companion code and tests). Findings that need code go to the code stage, and the prose that
+describes that code changes with it.
+
+1. Stop handling is a denylist; LangGraph tab has no stop check or role split: **accepted**.
+   Anthropic's "Stop reasons and fallback" lists `refusal`, `pause_turn`, `tool_use`,
+   `stop_sequence`; OpenAI's reference lists `incomplete_details.reason` values beyond
+   `max_output_tokens` (including `content_filter`). Allowlist in code; prose updated with it.
+2. `LAUNCH_TEMPLATE` mixes page sections with 3.3's `deliverable_id`: **accepted**. Carrier bible
+   puts description/bullets in step 4 and content blocks in step 5; `STANDARD_DELIVERABLES` are
+   package deliverables. Rename to `LISTING_TEMPLATE`, give `from_worker` an explicit slot id,
+   fix the package docstring (code); the Listing Studio callout now names steps 4 and 5.
+3. Conflicts never reach the gate; empty `source_ids` render `[src:]`: **accepted**. Confirmed in
+   `gate.py` and `template.py`. Gate gains a conflicts argument and an empty-marker check (code);
+   prose now says a winner still needs the losing slot patched or re-run, and that supplier facts
+   in every section prompt prevent conflicts upstream.
+4. Companion callout misstates the tests: **accepted**. Callout rewritten to what
+   `test_assembly.py` runs today; the code stage may extend the tests.
+5. OWASP LLM05 and ALCE missing: **accepted-modified**. LLM05 cited in the untrusted-input
+   gotcha; ALCE's abstract figure (ELI5, best models, 50%) cited in the citation gotcha with
+   per-claim ids as the upgrade path.
+6. Verdicts overstated and out of sync: **accepted-modified**. Headline is now a split verdict,
+   Standard (code-owned assembly) / Emerging (model-driven seam checks and the editing pass),
+   superseding ruling 1; map synced. The proposed Contested entry is **rejected**: no source
+   defends single-call merge-and-polish, and the critique cited for it was not opened.
+7. Venues, AgentWrite, stale title: **accepted-modified**. Venues added where verified (Findings
+   of EMNLP 2023, NAACL 2024, NewSum 2023, TACL, EMNLP 2023 for ALCE); LongWriter and Mündler
+   venues not confirmed this pass, so left off. AgentWrite moved to back outline-then-section
+   generation. Stop-reasons title updated.
+8. Thesis overclaims "not inside the parts": **accepted**. Map thesis replaced; the chapter's
+   rescue clause cut and truncation framed as a per-section failure the page carries on without.
+9. Alias sweep and daily-tool anchor: **rejected for the chapter**. Aliases ship at their default
+   and sit on the author checklist; verified candidates are logged under Aliases. The chapter
+   already points at a payload the reader can inspect (Citations `cited_text` with location
+   pointers); no further anchor added under the word budget.
+10. Trace count, polish on a blocked page, `fidelity_diff` over-firing: **accepted-modified**.
+    Trace now says three finished sections; prose advises skipping the pass while a required slot
+    is blocked (the diagram is unchanged, as it draws every beat); over-firing now described
+    accurately (every capitalized word counts, so changing a sentence opener is rejected).
+11. Humanizer label, apparatus phrasing, 4.4 pointer, part index: **accepted-modified**. "By the
+    who-decides test of 1.2" trimmed. The humanizer wording stays under ruling 4 (author decides;
+    1.2 links here as the label's home, so the author should confirm). 4.4 is a stub, so it stays
+    plain text in the map only. The part index `(planned)` marker is **rejected** for this
+    chapter's PR (the chapter commit does not touch that page); left for the link pass.
+
+Confidentiality: the review found no leaks; nothing to change.
+
