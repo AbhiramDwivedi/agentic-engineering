@@ -2,7 +2,7 @@
 
 > Research-derived spec, not a first draft. Sweep: vendor/primary docs, academic, security (OWASP),
 > practitioner, skeptical read, alias sweep. Skipped: dedicated GitHub-issue sweep (flagged in
-> Incidents). Current as of 2026-11. Gulli books checked via the alias crosswalk, see Aliases.
+> Incidents). Current as of 2026-11.
 
 ## The mental model
 
@@ -31,7 +31,7 @@ model-initiated request and the over- and under-asking it brings.
 1. **Gate by consequence, in code** `[+]` Deterministic rule on irreversible, high-value or external
    actions (OpenAI "high-risk actions" trigger, p. 31; OWASP LLM06 "Require user approval"). OpenAI frames
    it as lasting "until confidence in the agent's reliability grows", so gates are graduated.
-   Foil: *Building AI Agents* "gate every mutation on a human, no exceptions". *Skip it:* everything or
+   *Skip it:* everything or
    nothing is gated. **Standard.**
 2. **Where the human sits** `[+]` Approve-before (gate), monitor-and-interrupt (steer; 6.3), review-after
    (sampled audit; 4.2, 8.6). Lead evidence: Anthropic's autonomy post: experienced users auto-approve more
@@ -39,7 +39,7 @@ model-initiated request and the over- and under-asking it brings.
    in a position to intervene when it matters". Alias: human-on-the-loop. **Established.**
 3. **Pause, persist, resume** `[+]` Durable state plus a reply keyed to the paused call. LangGraph
    `interrupt()` + `Command(resume=...)`: checkpointer and `thread_id`; the node re-runs from its top, so
-   side effects before the interrupt repeat; no bare `try/except`; deterministic interrupt order. OpenAI
+   side effects before the interrupt repeat; no bare `try/except`; several interrupts in one node match resume values "strictly index-based", so keep their order fixed. One turn can carry several gated calls: decide each by its own ID; a sticky `always_approve=True` (OpenAI SDK) removes that tool's gate. OpenAI
    Agents SDK: `needs_approval`, `result.interruptions`, `state.approve()/reject()`, `Runner.run(agent, state)`;
    `RunState.from_json()` does not authenticate the snapshot or submitter. ADK: `require_confirmation`,
    `tool_context.request_confirmation`; unsupported with `DatabaseSessionService` and `VertexAiSessionService`
@@ -50,14 +50,16 @@ model-initiated request and the over- and under-asking it brings.
    inputs. Execution re-checks the digest and re-runs policy (the price may have moved in hours). The
    approver is authorized and logged; the requester cannot approve their own request; a duplicate approval
    applies once (idempotency key). Never accept replacement args or state from the client (OpenAI SDK
-   page). Expiry resolves to reject. **Established** as practice, thin public evidence.
+   page). Expiry resolves to reject. **Established** in payments engineering (the two-person rule); **Emerging** in agent SDKs, none of whose cited pages documents digest binding as built in (OpenAI: "a tool-call fingerprint does not authenticate a snapshot").
 5. **Reply shapes** `[+]` approve, reject-with-reason (structured result to the model), answer-a-question, and
    **edit-and-resume**, which is **Emerging**: LangGraph has no edit schema (your tool reads the resume
    value), the OpenAI SDK offers none and warns against client args, ADK passes a `payload`. An edited value
    comes from outside the model, so re-validate and authenticate it. Context economy: reason and edit
    re-enter the prompt, so pass them as capped structured fields.
-6. **Approval fatigue, with evidence** `[+]` No public figure measures how often people wrongly approve
-   agent prompts. Adjacent evidence: Parasuraman & Manzey (complacency in experts), Bansal et al. (explanations
+6. **Approval fatigue, with evidence** `[+]` Direct measure (vendor-run): Anthropic, 2026-08-07, 1,053 paid testers in a
+   study environment; one prompt per session swapped for a clearly dangerous command; caught 13.6% (143/1,053), about 17%
+   early in a session and about 5% after 50+ prior prompts; auto mode blocked 89% (937/1,053). Same post: users approve 97%
+   of prompts (usage data, no method). Adjacent evidence: Parasuraman & Manzey (complacency in experts), Bansal et al. (explanations
    raised acceptance regardless of correctness, so a rationale string can hurt), and security-warning
    habituation: Akhawe & Felt (USENIX 2013, 25M+ impressions; click-through varied widely by warning type,
    from about a tenth to 70.2% for Chrome SSL, so design moves behavior). Vendor datum: Anthropic reports users
@@ -65,7 +67,7 @@ model-initiated request and the over- and under-asking it brings.
    actions are mostly benign, 93% is a working gate. The cost is attention. Invariant Labs notes many users pick
    "Always Allow". Mitigations: fewer, consequence-first prompts; show diff and consequence, not rationale;
    allow-list the low-risk class; cheap rejection. **Established** (failure mode, by analogy), **Emerging** (fixes).
-7. **Tiers of autonomy** `[+]` Two sentences only; mode table and evaluation order belong to 2.6. Kept lesson:
+7. **Where the gate sits in the execution path** `[+]` Two sentences only; mode table and evaluation order belong to 2.6. Kept lesson:
    auto-approved calls never reach `canUseTool`, so a gate placed there is silently skipped; a broader allow
    entry must not override a deny band.
 8. **Classifier-as-approver is a trade** `[+]` Anthropic auto mode: 0.4% FPR (n=10,000 real traffic) but 17%
@@ -73,7 +75,10 @@ model-initiated request and the over- and under-asking it brings.
    replacement for careful human review on high-stakes infrastructure". arXiv:2604.04978 (Ji et al., v3): 81.0%
    end-to-end FNR on AmPermBench (128 synthetic DevOps prompts, Sonnet 4.6, CI 73.8-87.4%), 70.3% on 160 in-scope
    actions; 36.8% of state changes out of scope; authors say not directly comparable. Cite neither as "the rate".
-   **Emerging** (vendor itself concedes; Contested label dropped, author's call).
+   Counter-datum: in the 2026-08 study above it blocked 89% of clearly dangerous planted commands, and it became the default
+   for new sessions on Pro, Max and Team plans from 2026-08-14; the vendor still recommends manual review of high-stakes
+   production changes. Clear and ambiguous workloads differ. **Emerging** (vendor itself concedes; Contested label dropped,
+   author's call, Q6).
 9. **Receiving end of escalation** `[+]` What an escalation carries and where it lands (queue, owner, SLA, safe
    default). Failure-threshold triggers belong to 3.7; confidence routing to 3.2. One sentence of calibration
    evidence: verbalized confidence beats token probabilities in RLHF models (Tian et al.); models partly
@@ -102,12 +107,12 @@ adjacent-domain and vendor-reported. Author confirms (stub says Standard).
 Same price step, three bands, continuing 4.6's Aldsworth desk (MAP floor 39900). Below the floor: code refusal
 (`pricing.check_price`; 4.6 and 4.4 own it). Floor up to 42899: the model proposes, code bands it, a person decides.
 42900 and above: auto-applies. A merchandiser (a role, not a persona; "compliance reviewer" is a model persona in the
-bible) approves, rejects with a reason returned to the model, or **edits** 40500 to 42900 and resumes. Fixtures avoid
+bible) approves, rejects with a reason returned to the model, or **edits** 41000 to 42900 and resumes. Fixtures avoid
 19900 and 44900. The edit is re-banded after the edit. Second beat only if needed: the Repricer, a model-driven
 cut, as the genuinely autonomous blast-radius case. "From production:" none assumed; the meta grounding line must read
 "companion repo + research" unless the author supplies one.
 
-## Code/demo plan for coder-tester (offline, importable in CI)
+## Code/demo plan (offline, importable in CI)
 
 CI installs only pydantic, mcp, anyio. **No tested file may import langgraph/openai/anthropic.** Dir
 `listing-studio/human_in_the_loop/`; layout like `fan_out/`.
@@ -131,16 +136,17 @@ sees what will happen and can edit it, and the approval is bound to the action t
 
 Way in: a gate is only a control if someone reads it. Anthropic reports users accept 93% of manual prompts
 (a vendor figure, no method given). Read carefully, that is an acceptance rate: if the prompts are mostly benign,
-yes is the right answer. The danger is the rare bad prompt that gets the same reflexive yes, and no public figure
-measures that. Quotable line candidate (hedged): "A gate nobody reads is a log entry with extra clicks."
+yes is the right answer. The danger is the rare bad prompt that gets the same reflexive yes; Anthropic's 2026-08 study
+measured it at 13.6% caught (vendor-run, test environment). Quotable line candidate (hedged): "A gate nobody reads is a log entry with extra clicks."
 
 ## Aliases
 
 HITL (*Agentic Design Patterns* ch. 13 "Human-in-the-Loop"), approval gate, human approval, tool confirmation (ADK),
-permission prompt/mode (Claude Code), human oversight, human-on-the-loop, "contact humans with tool calls",
+permission prompt/mode (Claude Code), human oversight, human-on-the-loop (the monitor-and-interrupt variant, item 2), "contact humans with tool calls",
 escalation, human checkpoint, approval gateway, interrupt node/point, `interrupt_before` (static, older LangGraph)
-and dynamic `interrupt()`, `permission_policy: always_ask`, retry-escalate-human ladder, `needs_approval`,
-`require_confirmation`. Reconcile with the stub's *Also called* line; needs author sign-off.
+and dynamic `interrupt()`, `permission_policy: always_ask` (Claude Agent SDK, TypeScript custom tools), `needs_approval`,
+`require_confirmation`. Candidates not yet in the chapter: human-in-command, MCP elicitation (a server asking the user for
+input; 2.4), LangGraph breakpoints. Reconcile with the stub's *Also called* line; needs author sign-off.
 
 ## Reader-verifiable anchors
 
@@ -170,7 +176,8 @@ serialization) not run.
 - OpenAI Agents SDK, Human-in-the-loop: <https://openai.github.io/openai-agents-python/human_in_the_loop/>
 - ADK Tool Confirmation: <https://adk.dev/tools-custom/confirmation/> (old google.github.io URL 301s here)
 - Claude Code permissions: <https://code.claude.com/docs/en/permissions>; Agent SDK permissions: <https://code.claude.com/docs/en/agent-sdk/permissions>
-- Anthropic, Claude Code auto mode: <https://www.anthropic.com/engineering/claude-code-auto-mode>
+- Anthropic, "How we built Claude Code auto mode: a safer way to skip permissions" (2026-03-25): <https://www.anthropic.com/engineering/claude-code-auto-mode>
+- Anthropic, "Auto mode is now the default in Claude Code for Pro, Max, Ultra, and Team plans" (2026-08-07, updated 2026-10-22): <https://claude.com/blog/auto-mode-default-in-claude-code>
 - Anthropic, Measuring AI agent autonomy in practice (2026-02): <https://www.anthropic.com/research/measuring-agent-autonomy> (new users ~20% full auto-approve, over 40% by 750 sessions; interrupts 5% to 9% of turns)
 - Ji et al., Measuring the Permission Gate, arXiv:2604.04978 (v3, 2026-10-22)
 - Anthropic, Building Effective Agents: <https://www.anthropic.com/engineering/building-effective-agents>
@@ -181,13 +188,13 @@ serialization) not run.
 - Akhawe & Felt, "Alice in Warningland", USENIX Security 2013 (abstract opened 2026-11-28)
 - Replit/SaaStr database deletion, July 2025: <https://www.theregister.com/2025/07/21/replit_saastr_vibe_coding_incident/>
 - Parasuraman & Manzey 2010, Human Factors 52(3):381-410, doi:10.1177/0018720810376055 (abstract only read)
-- Bansal et al., CHI 2021, arXiv:2006.14779; Tian et al., EMNLP 2023, arXiv:2305.14975; Kadavath et al., arXiv:2207.05221; Madras et al., NeurIPS 2018, arXiv:1711.06664
+- Bansal et al., CHI 2021, arXiv:2006.14779; Tian et al., EMNLP 2023, arXiv:2305.14975; Kadavath et al., arXiv:2207.05221
 
 > **Verify before quoting:** the 93% figure (no method stated), all auto-mode error rates, the 81% FNR
 > (revised v3), SDK parameter names and Claude Code version-gated behaviors (fast-moving; add "Last reviewed").
 > Bansal's "overreliance" is my reading of the abstract. The 4.6 branch is unmerged; recheck the link.
 
-## Second-reviewer pass (Claude Opus; codex unavailable, usage limit)
+## Second-reviewer pass
 
 1. Accept-modified: way in rewritten; 93% verified verbatim, stated as an acceptance rate; no miss-rate figure exists; line hedged.
 2. Accept: carrier is the same price step in three bands with new fixtures; Q5 default corrected; 4.6 verified (19900, 44900, 39900, "4.3 covers designing approvals people keep reading").
@@ -207,7 +214,7 @@ serialization) not run.
 16. Accept: denominators added; Contested dropped for Emerging, put to the author.
 17. Accept: ADK page re-opened; `DatabaseSessionService` and `VertexAiSessionService` verbatim; experimental in TypeScript, Go, Kotlin.
 18. Accept: Kadavath wording follows the abstract ("partially generalize", "struggle with calibration on new tasks").
-19. Accept-modified: aliases extended from the reviewer's book crosswalks, not re-opened here; author sign-off.
+19. Accept-modified: aliases extended; each needs author sign-off before it ships.
 20. Accept: grounding line flagged in the carrier section.
 21. Accept-modified: provider-native forms noted as unverified; coder verifies before use.
 22. Accept: context-economy line added to item 5.
@@ -226,3 +233,51 @@ serialization) not run.
 6. Code: tested pause/resume is plain Python, importing only declared dependencies; LangGraph `interrupt()` and Responses approval are compile-checked illustration files. LangGraph is not added as a dependency for 4.3.
 7. EU AI Act human-oversight obligations: one pointer to 8.6, not covered here.
 8. Shipped chapters are not edited.
+
+## Second-engine review (post-draft)
+
+Independent review of the finished chapter, code and map. Each finding checked against the primary source.
+
+1. Accept-modified (blocker): the "no public study" claim is out of date. Anthropic's 2026-08-07 post reports a
+   vendor-run study (1,053 paid testers, one planted dangerous command each, 13.6% caught, 89% blocked by auto mode).
+   The URL the review gave 404s; the live one is cited. Its 97% figure is usage data, not the study's. The body names
+   Pro, Max and Team for the 2026-08-14 default (Ultra only in the title), so the chapter says "paid plans". Added to
+   the way in, item 6, item 8, the chapter opening, Gotchas and the classifier gotcha; the "no public study" lines
+   are removed. Ruling 1 still holds for the 93%: it is quoted as an acceptance rate.
+2. Accept-modified (blocker): the edit is re-banded when the person submits it, and the original price on every
+   resume; the edited arguments are not re-banded at apply, and the auto shortcut skips a stored decision. The SVG,
+   its description and the alt text now place the 39899 refusal at submission. Code fix specified for the code pass.
+3. Accept (blocker): the Responses tab cannot resume a paused call, and the comment overstates what it reaches; the
+   Anthropic Messages tab is missing against the design system. Both specified for the code pass.
+4. Accept-modified (blocker): the unsourced *Building AI Agents* foil is deleted, unsourced references are
+   removed from the header and the log. `permission_policy:
+   always_ask` is attributed to the Claude Agent SDK; the unattributed ladder alias is dropped.
+5. Accept-modified: the chapter's lens line now scopes Emerging to keeping the gate meaningful (fatigue fixes,
+   edit-and-resume, classifier-as-approver), and "the one independent stress test" became "an independent stress
+   test". Digest binding is split: Established in payments engineering, Emerging in agent SDKs. Rejected: relabelling
+   classifier-as-approver Contested. Q6 parks it with the author, and the new study cuts both ways (it favours the
+   classifier on clear cases).
+6. Accept-modified: one sentence on multi-call turns (LangGraph's index matching, decide each call by ID, a sticky
+   `always_approve=True` removes the gate). The review's "resolve every call before resuming" is not what the OpenAI
+   SDK page says: unresolved approvals stay pending and pause again. Item 3 updated.
+7. Accept-modified: "the repricing service" became "the pricing step". The `reprice_step`, `"repricer"` and
+   `"reprice-aldsworth-1"` names are code, specified as an optional rename.
+8. Accept-modified: the gloss drops "and can change it", which was false for binary gates. Rejected: rewriting the
+   thesis. Ruling 1 fixed it, and the chapter's second paragraph already argues it as one claim.
+9. Accept: one sentence on over- and under-asking from the autonomy study (clarification stops more than twice as
+   often as human interrupts on complex tasks), and the model's advisory request is added to *Who decides*.
+10. Accept-modified: `[^automode]` title corrected; `[^register]` title added; `response_schema` named, with the
+    version and the raw-dict caveat in the footnote; the approval-screen advice now addresses persuading the
+    approver. Rejected: removing the quotation marks from "silently bypassed", which is verbatim on the SDK page. The
+    footnote now quotes the full sentence and names the `PreToolUse` hook. The Invariant sentence was cut for budget,
+    since the new study is direct evidence, so its footnote went too.
+11. Accept-modified: human-on-the-loop is marked as the monitor variant in the map. Human-in-command, MCP elicitation
+    and LangGraph breakpoints are listed as candidates for the author; the chapter's *Also called* line is unchanged
+    (aliases need sign-off).
+12. Accept-modified: item 7 is retitled to its kept lesson instead of folded in (the log above numbers items);
+    the orphan Madras citation is removed; the confidence gotcha links 3.2. Rejected: restoring Parasuraman and
+    Manzey. Only its abstract was read, and the budget is full.
+13. Accept-modified: `checked 2026-11` added to `[^adk]`, `[^langgraph]` and `[^sdk-permissions]`; the map's 40500
+    edit is now 41000; the unknown-request check in `decide` is specified for the code pass. Rejected: a blanket-allow
+    test, since the companion has no allow rules and `gate_policy` checks deny first, so the chapter's advice stays
+    advice for the reader's harness. Rejected: editing `craft/index.md`, which is another page; flagged for the link pass.

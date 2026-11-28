@@ -62,6 +62,8 @@ class ApprovalStore:
 
     def decide(self, request_id, approver, digest, approve=True, reason=None, edited_args=None):
         req = self.load(request_id)
+        if req is None:
+            raise ApprovalError("unknown request")
         if req.status != "pending":
             raise ApprovalError(f"request is {req.status}")
         if approver == req.requester:
@@ -79,15 +81,15 @@ class ApprovalStore:
 
 
 # --8<-- [start:hitl-step]
-def reprice_step(store, request_id, requester, args, fx: Effects) -> Outcome:
+def price_step(store, request_id, requester, args, fx: Effects) -> Outcome:
     """Runs from the top every time it is called, first run and every resume."""
     fx.before_pause += 1  # a write before the pause happens again on resume
     action = "set_price"
     band = gate_policy(action, args)
     if band == "deny":
         return Outcome("refused", "below the MAP floor")
-    if band == "ask":
-        req = store.load(request_id)
+    req = store.load(request_id)
+    if band == "ask" or req is not None:  # a stored decision outlives a policy shift
         if req is None:
             req = ApprovalRequest(
                 request_id=request_id, requester=requester, action=action, args=args,
@@ -102,6 +104,8 @@ def reprice_step(store, request_id, requester, args, fx: Effects) -> Outcome:
         if req.status == "applied":
             return Outcome("applied", "already applied")  # duplicate resume writes nothing
         args = req.edited_args or args
+        if gate_policy(action, args) == "deny":
+            return Outcome("refused", "edit below the MAP floor")  # re-banded at apply
         req.status = "applied"
         store.save(req)
     fx.applied.append(args["proposed_price_cents"])  # the write that must happen once

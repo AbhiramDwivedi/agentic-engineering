@@ -137,6 +137,7 @@ HITL_ANCHORS = {
     "hitl-step":       "pause_resume.py",
     "hitl-langgraph":  "pause_resume_langgraph.py",
     "hitl-responses":  "pause_resume_responses.py",
+    "hitl-anthropic":  "pause_resume_anthropic.py",
 }
 
 

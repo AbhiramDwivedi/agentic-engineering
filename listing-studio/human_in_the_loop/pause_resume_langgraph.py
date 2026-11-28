@@ -48,7 +48,7 @@ builder.add_edge(START, "approve")
 builder.add_edge("approve", END)
 graph = builder.compile(checkpointer=InMemorySaver())  # use a durable saver in production
 
-config = {"configurable": {"thread_id": "reprice-aldsworth-1"}}  # same id on resume
+config = {"configurable": {"thread_id": "price-aldsworth-1"}}  # same id on resume
 # graph.invoke({"args": {...}, "result": None}, config)   -> pauses, returns __interrupt__
 # graph.invoke(Command(resume={"digest": d, "approve": True}), config)
 # --8<-- [end:hitl-langgraph]

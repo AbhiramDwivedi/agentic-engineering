@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 650" width="800" height="650" role="img" aria-labelledby="ttl desc">
 <title id="ttl">Your code decides when to ask a person, and the approval is bound to the exact action</title>
-<desc id="desc">The pricing step for the Aldsworth standing desk, whose MAP floor is 39900 cents. A rounded model box proposes set_price for the desk at 41000. A rectangle for your code sorts the proposed price into three bands on a price line, and the model never decides whether it needs permission. Below 39900 the price is refused by code: no person is asked, because the price breaks the supplier agreement, and nothing is written. At 42900 and above it is applied by code with no person in the path. The proposed 41000 lands in the middle band, 39900 to 42899, so code saves the pending request, set_price at 41000 with a digest, a hash of that exact name and arguments, and stops. A merchandiser, who is never the requester, sees the exact action and can approve, reject with a reason that goes back to the model, or edit the price. On resume, code checks that the digest still matches the action and re-bands any edit before the single write. An altered or stale action, whose digest differs, is refused with no write, and an edit to 39899 is refused as below the floor while the request stays pending. Otherwise the price is applied once, 41000 is written, and a repeat resume writes nothing. A legend notes that the rounded shape is where the model decides, rectangles are where your code decides, and the figure marks where a person decides.</desc>
+<desc id="desc">The pricing step for the Aldsworth standing desk, whose MAP floor is 39900 cents. A rounded model box proposes set_price for the desk at 41000. A rectangle for your code sorts the proposed price into three bands on a price line, and the model never decides whether it needs permission. Below 39900 the price is refused by code: no person is asked, because the price breaks the supplier agreement, and nothing is written. At 42900 and above it is applied by code with no person in the path. The proposed 41000 lands in the middle band, 39900 to 42899, so code saves the pending request, set_price at 41000 with a digest, a hash of that exact name and arguments, and stops. A merchandiser, who is never the requester, sees the exact action and can approve, reject with a reason that goes back to the model, or edit the price. An edit is re-banded when the merchandiser submits it, so an edit to 39899 is refused there and the request stays pending. On resume, code checks that the digest still matches the action and re-bands the price before the single write. An altered or stale action, whose digest differs, is refused with no write. Otherwise the price is applied once, 41000 is written, and a repeat resume writes nothing. A legend notes that the rounded shape is where the model decides, rectangles are where your code decides, and the figure marks where a person decides.</desc>
 <style>
   text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   .h1 { font-size: 20px; font-weight: 700; }
@@ -143,17 +143,17 @@
 <rect class="code-box" x="250" y="494" width="300" height="72" rx="4"/>
 <text class="card-t txt-code" x="264" y="514">On resume, code checks again</text>
 <text class="sub txt" x="264" y="533">Does the digest still match the action?</text>
-<text class="sub txt" x="264" y="551">Re-band any edit before the single write.</text>
+<text class="sub txt" x="264" y="551">Re-band the price before the single write.</text>
 <path class="wire" d="M250,530 L232,530" marker-end="url(#arw)"/>
 <path class="wire" d="M550,530 L568,530" marker-end="url(#arw)"/>
 
-<!-- refused at resume -->
+<!-- refused, no write -->
 <rect class="bad-box" x="40" y="494" width="190" height="102" rx="4" stroke-width="2"/>
-<text class="card-t txt-bad" x="54" y="514">Refused at resume</text>
-<text class="sub txt" x="54" y="533">Altered or stale action:</text>
-<text class="sub txt" x="54" y="549">digest differs, no write.</text>
-<text class="sub txt" x="54" y="568">Edit to 39899: below the</text>
-<text class="sub txt" x="54" y="584">floor, stays pending.</text>
+<text class="card-t txt-bad" x="54" y="514">Refused, no write</text>
+<text class="sub txt" x="54" y="533">Stale or altered action:</text>
+<text class="sub txt" x="54" y="549">digest differs at resume.</text>
+<text class="sub txt" x="54" y="568">Edit to 39899: refused</text>
+<text class="sub txt" x="54" y="584">on submit, stays pending.</text>
 
 <!-- applied once -->
 <rect class="ok-box" x="570" y="494" width="190" height="102" rx="4" stroke-width="2"/>
