@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" width="800" height="520" role="img" aria-labelledby="ttl desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 560" width="800" height="560" role="img" aria-labelledby="ttl desc">
 <title id="ttl">Retrieval: one search your code owns, wired two ways, classic RAG and agentic retrieval</title>
-<desc id="desc">Two lanes run from a question to an answer through the same large search box. In classic RAG, rectangles for your code embed the question, search and fill a template before a rounded model box answers. In agentic retrieval, a rounded model box writes the query, calls the search box (tenant filter, lexical and dense scoring, rank fusion, a result cap) and may loop back to search again; a found-nothing exit returns a structured empty result.</desc>
+<desc id="desc">Two lanes run from a question to an answer through the same large search box. In classic RAG, rectangles for your code send every question to search and fill a template before a rounded model box answers. In agentic retrieval, a rounded model box writes the query and calls the search box (tenant filter, lexical and dense scoring, rank fusion, a result cap), which returns chunks or found: false with a note; the model may loop back to search again, or skip the search and answer directly.</desc>
 <defs>
   <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
     <path d="M0,0 L10,5 L0,10 z" class="mk-wire"/>
@@ -50,7 +50,7 @@
   }
 </style>
 
-<rect class="page-bg" x="0" y="0" width="800" height="520"/>
+<rect class="page-bg" x="0" y="0" width="800" height="560"/>
 
 <!-- Heading -->
 <text class="h1 txt" x="16" y="32">One search you own, wired two ways</text>
@@ -74,7 +74,7 @@
 <path class="wire" d="M82,175 L94,175" marker-end="url(#arr)"/>
 
 <rect class="code-box" x="96" y="150" width="160" height="50" rx="2"/>
-<text class="card-t txt" x="176" y="171" text-anchor="middle">embed the question</text>
+<text class="card-t txt" x="176" y="171" text-anchor="middle">send the question</text>
 <text class="sub txt-mute" x="176" y="188" text-anchor="middle">on every question</text>
 <path class="wire" d="M256,175 L304,175" marker-end="url(#arr)"/>
 
@@ -138,4 +138,8 @@
 <!-- Loop back: search again -->
 <path class="wire wire-model" d="M615,425 L615,478 L176,478 L176,427" marker-end="url(#arr)"/>
 <text class="sub txt-model" x="396" y="500" text-anchor="middle">search again: the model decides; your code caps the rounds</text>
+
+<!-- Bypass: the model answers without searching -->
+<path class="wire wire-model" d="M136,425 L136,530 L754,530 L754,425" marker-end="url(#arr)"/>
+<text class="sub txt-model" x="445" y="550" text-anchor="middle">or answers without searching</text>
 </svg>

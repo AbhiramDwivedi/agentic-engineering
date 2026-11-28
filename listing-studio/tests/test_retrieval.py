@@ -67,3 +67,39 @@ def test_found_means_candidates_not_evidence():
     # A query with one familiar word still returns a chunk that cannot answer it.
     r = search_docs("what is the password policy for Canada?")
     assert r.found and [c.id for c in r.chunks] == ["reset-password"]
+
+
+def _fake_client(reply):
+    class Fake:
+        calls = []
+
+        def create(self, **kw):
+            Fake.calls.append(kw)
+            return reply()
+    return Fake()
+
+
+def test_raw_sdk_tabs_handle_the_search_cap(monkeypatch):
+    import importlib
+    import sys
+    import types
+    from types import SimpleNamespace as NS
+
+    cap = "Search limit reached before an answer."
+    call = NS(type="function_call", arguments='{"query": "refund"}', call_id="c1")
+    block = NS(type="tool_use", id="t1", input={"query": "refund"})
+    openai_fake = _fake_client(lambda: NS(output=[call], output_text=""))
+    anth_fake = _fake_client(lambda: NS(stop_reason="tool_use", content=[block]))
+    oa = types.ModuleType("openai")
+    oa.OpenAI = lambda: NS(responses=openai_fake)
+    an = types.ModuleType("anthropic")
+    an.Anthropic = lambda: NS(messages=anth_fake)
+    monkeypatch.setitem(sys.modules, "openai", oa)
+    monkeypatch.setitem(sys.modules, "anthropic", an)
+    for name, fake, key in [("retrieval_responses", openai_fake, "instructions"),
+                            ("retrieval_anthropic", anth_fake, "system")]:
+        mod = importlib.import_module(f"retrieval.{name}")
+        assert mod.answer("q", max_searches=2) == cap
+        assert len(type(fake).calls) == 3
+        assert all(c[key] == mod.GROUNDING for c in type(fake).calls)
+        monkeypatch.delitem(sys.modules, f"retrieval.{name}")

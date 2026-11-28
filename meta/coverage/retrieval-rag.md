@@ -10,9 +10,10 @@
 
 ## Thesis and budget
 
-**Thesis:** Most RAG failures are search failures, not generation failures: whether your code
-retrieves up front or the model searches through a tool, answer quality and tenant safety are
-bounded by what the search returns, so build, measure and secure the search first.
+**Thesis:** Retrieval quality and tenant isolation are settled in the search, upstream of the
+model: whether your code retrieves up front or the model searches through a tool, no prompt fix
+recovers a passage the search missed or hides one it leaked, so build, measure and secure the
+search first.
 **Budget:** standard pattern, about 2,000 to 2,800 words.
 
 ## Mental model
@@ -42,19 +43,21 @@ untrusted input that competes for the window.
    change recall; chunks lose context when cut from their document. Contextual retrieval
    prepends a short model-written note to each chunk before indexing; prompt caching amortizes
    the cost. Vendor-reported gains only, one benchmark, not replicated here. Parsing is 6.1.
-   *Skip it:* good documents, bad hits. **Established** (chunking craft; source gap, see Open
-   questions); **Emerging** (contextual retrieval). (Anthropic, 2024-09-19.)
+   *Skip it:* good documents, bad hits. Chunking on structure with overlap is a common starting
+   point to measure, not a verdict (one vendor source only, see Open questions); **Emerging**
+   (contextual retrieval). (Anthropic, 2024-09-19.)
 4. **Hybrid search: lexical plus dense, fused** `[+]` - BM25 catches exact tokens (SKUs, error
    codes) that embeddings blur; dense catches paraphrase; fuse by rank. *Skip it:* exact-match
    queries fail silently. **Established.** (BEIR arXiv:2104.08663; reciprocal rank fusion, Cormack
-   et al. SIGIR 2009, not opened, verify.)
+   et al. SIGIR 2009, paper opened, k=60 fixed in a pilot.)
 5. **Reranking** `[+]` - retrieve wide, rerank with a cross-encoder or model, keep a few. *Skip
    it:* the right chunk is retrieved but ranked out of the window. **Established.** (Anthropic
    contextual retrieval; BEIR.)
 6. **Query formulation and pre-filtering** `[+]` - conversational follow-ups fail raw embedding
    unless rewritten; filter by tenant, category or ACL before ranking, because post-filtering top-k
    can return nothing. *Skip it:* "what about the red one?" retrieves noise. **Established**
-   (rewriting, Ma et al., arXiv:2305.14283, EMNLP 2023); filtering is **Standard** practice
+   (conversational rewriting, Elgohary et al., EMNLP-IJCNLP 2019, CANARD; query rewriting
+   before retrieval, Ma et al., arXiv:2305.14283, EMNLP 2023, single-turn QA only); filtering is **Standard** practice
    (OWASP LLM08:2025).
 7. **Long context versus RAG** `[+]` - Anthropic's advice: a small static corpus can go in the
    prompt with caching. Li et al.: long context beats RAG on average given resources, RAG is far
@@ -73,7 +76,8 @@ untrusted input that competes for the window.
    al., ALCE, arXiv:2305.14627, EMNLP 2023), and index staleness, deleted-document and ACL sync,
    embedding-model lock-in (ingestion is 6.1; groundedness checks 4.4). Failure-return contract:
    an empty or low-confidence result comes back as structured "found nothing relevant", not an
-   empty string. **Established** (the contract, the taxonomy as a checklist).
+   empty string. **Established** for the structured empty-result contract; Barnett's list is a
+   triage checklist from one experience report (CAIN 2024), not a verdict.
 10. **Retrieval is an attack and leak surface** `[+]` - poisoned documents steer answers
     (PoisonedRAG, about 90% success with five injected texts per question on its test setup);
     multi-tenant stores leak across users unless access control sits in the retrieval layer.
@@ -99,8 +103,8 @@ arXiv:2310.11511, 2503.09516).
 ## Maturity summary
 
 - **Standard:** the classic pipeline; offline IR metrics; ACL and tenant pre-filtering.
-- **Established:** hybrid search, reranking, chunking craft, query rewriting, retrieval as a tool,
-  the failure checklist.
+- **Established:** hybrid search, reranking, query rewriting, retrieval as a tool, the structured
+  empty-result contract.
 - **Emerging:** contextual retrieval, LLM-judged RAG metrics, autonomous multi-step search,
   RL-trained search, GraphRAG.
 - **Contested:** long context versus RAG; poisoning defenses; "RAG is dead / solved".
@@ -113,8 +117,10 @@ arXiv:2310.11511, 2503.09516).
 retrieval-augmented generation, RAG, knowledge-base retrieval, grounding (broader vendor term),
 semantic search / vector search (a subset, often misused as a synonym; inherited from the stub),
 "agentic RAG" (survey arXiv:2501.09136; used for the retrieval-as-tool variant), just-in-time
-retrieval / agentic search (Anthropic, 2025-09-29). Candidate, unverified: "file search"
-(vendor APIs).
+retrieval / agentic search (Anthropic, 2025-09-29). "File search" verified as OpenAI's hosted
+Responses API retrieval tool (a product name, not proposed as an alias). Book chapters (not
+aliases): Gulli, *Agentic Design Patterns* (2025), ch. 14 "Knowledge Retrieval (RAG)"; Gulli and
+Nawalgaria, *Building AI Agents* (2026), ch. 11 "Memory and Agentic RAG".
 
 ## Reader-verifiable anchors
 
@@ -129,8 +135,9 @@ retrieval / agentic search (Anthropic, 2025-09-29). Candidate, unverified: "file
 Two public disclosures, both indirect injection through retrieved text. Slack AI (PromptArmor,
 August 2024): a poisoned public-channel message retrieved alongside a private secret made the
 assistant emit a link carrying the secret; the citation named only the private channel. Microsoft
-365 Copilot "EchoLeak", CVE-2025-32711 (Reddy and Gujral, arXiv:2509.10540, 2025-09-06): a crafted
-email caused zero-click exfiltration. Controls: trust-boundary separation, ACL and provenance
+365 Copilot "EchoLeak", CVE-2025-32711 (Microsoft CVE record, 2025-06-11, which references Aim
+Labs' write-up; later analysis Reddy and Gujral, arXiv:2509.10540, 2025-09-06): a crafted email
+caused zero-click exfiltration. Controls: trust-boundary separation, ACL and provenance
 scoping at retrieval (4.6 owns the mechanism).
 
 ## Carrier and code seam
@@ -162,21 +169,23 @@ No named idea earned.
 
 Lewis et al. arXiv:2005.11401 (2020-05-22, NeurIPS 2020); ReAct, Yao et al. arXiv:2210.03629
 (2022-10-06, ICLR 2023); Lost in the Middle, Liu et al. arXiv:2307.03172 (2023-07-06, TACL); Self-RAG
-arXiv:2310.11511; RAGAS arXiv:2309.15217; BEIR arXiv:2104.08663; Barnett et al. arXiv:2401.05856
-(2024-01-11); PoisonedRAG arXiv:2402.07867; GraphRAG arXiv:2404.16130; Li et al. arXiv:2407.16833
+arXiv:2310.11511; RAGAS arXiv:2309.15217 (EACL 2024 demos); BEIR arXiv:2104.08663; Barnett et al. arXiv:2401.05856
+(2024-01-11, CAIN 2024); PoisonedRAG arXiv:2402.07867 (USENIX Security 2025); GraphRAG arXiv:2404.16130; Li et al. arXiv:2407.16833
 (EMNLP 2024 industry); Singh et al. arXiv:2501.09136 (2025-01-15); Search-R1 arXiv:2503.09516;
 Ma et al. arXiv:2305.14283 (2023-05-23, EMNLP 2023); Gao et al. arXiv:2305.14627 (2023-05-24,
-EMNLP 2023); Reddy and Gujral arXiv:2509.10540. Anthropic: "Introducing Contextual Retrieval"
+EMNLP 2023); Elgohary et al. "Can You Unpack That?" (EMNLP-IJCNLP 2019, D19-1605); Microsoft
+CVE-2025-32711 record (2025-06-11); Reddy and Gujral arXiv:2509.10540. OpenAI "File search"
+guide; Anthropic "Citations" docs. Anthropic: "Introducing Contextual Retrieval"
 (2024-09-19); "Building Effective Agents" (2024-12-19); "Effective context engineering for AI
 agents" (2025-09-29). PromptArmor, Slack AI disclosure (August 2024). OWASP LLM08:2025. Cormack et
-al. RRF (SIGIR 2009): not opened.
+al. RRF (SIGIR 2009).
 
 > **Verify before quoting:** vendor percentages are the vendor's own; PoisonedRAG's 90% is its
 > test setup only; context-window figures rot.
 
 ## Map review (Stage 1.5)
 
-Reviewer: Gemini, as an independent second engine. Verified against primary pages where noted.
+Reviewer: an independent second engine. Verified against primary pages where noted.
 
 1. Thesis and budget missing: accepted-modified, added a thesis in the reviewer's spirit, budget row added.
 2. Barnett and RRF unread, #9 misattributed: accepted-modified, Barnett PDF read and seven points listed exactly, other failures split out; RRF still unopened (403), flagged.
@@ -261,7 +270,7 @@ Cold reader:
 - Lightly glossed terms (augmented LLM, just-in-time retrieval, LLM-judged, LLM08, Self-Route): rejected for this pass; each is glossed in context or by its footnote, and the 2,800-word ceiling leaves no room. "Listing Studio" appears only in the repo path, which needs no gloss.
 - Scorer listing used `Counter`, `math` and `re` without imports: fixed, the listing now starts at the imports.
 
-Second-engine draft review (OpenAI Codex):
+Second-engine draft review:
 1. Provider tabs drop response items, handle one tool call, assume text first: fixed. Both raw-SDK tabs keep every output item, return one result per call, loop under a cap and stop on a direct answer, following the 2.1 idiom. Mocked protocol tests rejected: the tests may not import provider SDKs; the prose now says the tabs are compile-checked only.
 2. Unsupported prevalence claim: fixed (prose critic 1).
 3. Low relevance confused with no result: fixed. "Zero means no match" scoped to the toy; `found=True` described as candidates, with the password-policy-for-Canada case, now a test.
@@ -277,3 +286,23 @@ Second-engine draft review (OpenAI Codex):
 13. Aliases and the indexed anchor: aliases unchanged pending author sign-off; the review-log wording in item 10 corrected. The indexed-anchor item is closed without a vendor anchor: the chapter's reader-verifiable anchor is Claude Code's grep-and-glob search, and adding the OpenAI file-search page would not fit the budget.
 
 Also: the access-control phrase dropped from one of In short's two mentions; walkthrough step 2 hedged ("would likely return").
+
+## Second-engine review (post-draft)
+
+An independent review of the finished chapter, code and map. Each finding was checked against the
+primary source before disposition.
+
+1. Dangling "for the two reasons above" behind the Established verdict: accepted, the clause now gives the reason (Claude Code ships search as a tool; OpenAI offers hybrid search as a hosted tool, cited).
+2. EchoLeak cited only to a later arXiv paper: accepted-modified. The footnote now leads with Microsoft's CVE-2025-32711 record (published 2025-06-11, read via the NVD record), which references Aim Labs' write-up; the Aim page itself refused automated fetch, so no Aim dates or details are asserted. The arXiv paper stays, labelled a later analysis.
+3. Diagram embeds before lexical scoring; skip-search path not drawn: accepted. Lane 1 now says "send the question"; a bypass from the model's first box to the answer is drawn; `<desc>`, alt text and the classic-RAG sentence now match the drawn result box.
+4. Raw-SDK tabs return silently at the search cap and lack the grounding instruction: accepted, a code change, specified for the code pass; the tabs and their prose follow it.
+5. Ma et al. cited for conversational follow-up rewriting: accepted. Elgohary et al. (EMNLP-IJCNLP 2019, CANARD) now carries the conversational claim; Ma's footnote is scoped to single-turn query rewriting and its EMNLP title corrected ("in").
+6. Vendor-docs pass never run: accepted-modified. OpenAI's file search guide and Anthropic's Citations docs opened and cited (the Established reason; a citation-validity sentence in Gotchas). Google, LangChain and LlamaIndex docs not opened; open question 4 stays partly open.
+7. Map thesis "Most RAG failures" and the bold Standard headline: thesis accepted, rewritten without the prevalence claim. Headline format rejected: ruling 1 makes the top-line verdict the author's call, and it is on the PR checklist.
+8. Contradictory sources dropped by a wrong reconcile ruling: accepted. Must-cover 9 lists them, so draft-review item 5 above was wrong; one sentence added to the stale-index gotcha. No mitigation advice added without a source.
+9. Chunking and Barnett sub-verdicts outrun the evidence: accepted, map softened to match the chapter (chunking a starting point to measure; Established scoped to the empty-result contract).
+10. Aliases and book chapters: accepted-modified. Both Gulli chapters and the file-search check recorded under Aliases; the chapter's alias line unchanged, pending author sign-off.
+11. Slack AI wording implied zero-click: accepted, the PromptArmor post says the key leaks when the user clicks; reworded.
+12. Missing venues: accepted, CAIN 2024 (programme page opened), EACL 2024 demos and USENIX Security 2025 confirmed and added.
+13. RRF "not opened" drift: accepted, fixed. Part-index `(planned)` marker and glossary wording: rejected here, other pages, left to the post-merge link pass.
+14. Scorer listing length: rejected, the block mirrors a snippet anchor. Boolean casing: accepted, the trace now uses Python's `found=True` / `found=False`.

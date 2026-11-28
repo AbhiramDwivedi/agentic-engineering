@@ -12,6 +12,9 @@ client = anthropic.Anthropic()
 
 
 # --8<-- [start:retrieval-anthropic]
+GROUNDING = "Answer only from search_docs results. If found is false, say you don't know."
+CAP = "Search limit reached before an answer."
+
 SEARCH_TOOL = {
     "name": "search_docs",
     "description": "Search the merchant helpdesk policy docs.",
@@ -26,7 +29,8 @@ SEARCH_TOOL = {
 def answer(question: str, max_searches: int = 3) -> str:
     messages = [{"role": "user", "content": question}]
     response = client.messages.create(
-        model="claude-sonnet-5-5", max_tokens=1024, tools=[SEARCH_TOOL], messages=messages
+        model="claude-sonnet-5-5", max_tokens=1024, system=GROUNDING,
+        tools=[SEARCH_TOOL], messages=messages
     )
     for _ in range(max_searches):
         if response.stop_reason != "tool_use":
@@ -39,7 +43,10 @@ def answer(question: str, max_searches: int = 3) -> str:
         messages += [{"role": "assistant", "content": response.content},
                      {"role": "user", "content": results}]
         response = client.messages.create(
-            model="claude-sonnet-5-5", max_tokens=1024, tools=[SEARCH_TOOL], messages=messages
+            model="claude-sonnet-5-5", max_tokens=1024, system=GROUNDING,
+            tools=[SEARCH_TOOL], messages=messages
         )
+    if response.stop_reason == "tool_use":
+        return CAP  # never a silent empty string
     return "".join(block.text for block in response.content if block.type == "text")
 # --8<-- [end:retrieval-anthropic]
