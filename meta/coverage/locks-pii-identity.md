@@ -8,8 +8,8 @@
 **Thesis.** Locking, PII handling and service-account auth each fail under agents in a
 predictable way (a model pause turns a short lock into a stall or a stale write, context and
 traces multiply the exits for personal data, ambient credentials turn injected instructions
-into a confused deputy), and each is fixed by a check in your code at a boundary the model
-cannot talk across.
+into a confused deputy), and each needs a check in your code at the write, data or credential
+boundary, because a prompt cannot enforce it. Each check has limits the chapter names.
 
 **Who decides:** your code. **Grounding:** companion repo plus research; no "From production"
 callout (the stub's `production + research` is overridden). **Budget:** standard pattern,
@@ -22,7 +22,8 @@ Ranked. All items are new (the chapter is a stub).
 1. **Serialize writers, and never hold a transaction across a model call** - two repricer runs
    (or a retry) on one listing's price. Use commit-time serialization for the short write:
    `pg_advisory_xact_lock` (transaction scope; session locks outlive a rollback and stack, so
-   avoid them behind a pooler), or optimistic concurrency (`UPDATE ... WHERE version = $v`).
+   avoid them behind a pooler), or optimistic concurrency (`UPDATE ... WHERE version = $v`). The displayed SQL must carry
+   the version predicate itself, and every competing writer must take the same lock.
    An open transaction across a multi-second LLM call starves the pool, so the model step runs
    outside any transaction and the write is checked at commit. The docs also warn the lock table
    is finite. On a failed check return a structured, non-leaking "conflict, re-read" result.
@@ -38,38 +39,43 @@ Ranked. All items are new (the chapter is a stub).
    superusers, `BYPASSRLS` roles and unforced table owners bypass it; unique and foreign-key
    checks can leak existence). Gotcha: under PgBouncer transaction pooling `SET` is never
    supported, so tenant context is set per transaction (`SET LOCAL` / `set_config(..., true)`),
-   never per session. Retrieval needs the same filter before the vector search, not after.
+   never per session. Any session can set a custom setting, so the model never reaches raw
+   SQL or `set_config`; parameterized tools bind the tenant. Retrieval needs the same filter before the vector search, not after.
    *Skip it:* one merchant's catalog data reaches another's run. **Standard** (principle),
    **Emerging** (agent-specific practice). PostgreSQL Row Security Policies; PgBouncer features
    page; OWASP LLM02:2025 (scenario 2 covers retrieval access-control bypass).
 4. **PII has more doors than the prompt** - prompt, logs and traces, tool results, answer, and
    also the provider boundary and anything persisted from context (embeddings, checkpoints,
    memory). Minimise what enters context, pseudonymise with reversible placeholders where the
-   task needs the entity, redact before persistence. Gotchas: SDK and middleware trace hooks
-   log raw tool payloads and bearer tokens by default; models mangle or invent placeholders
+   task needs the entity, redact before persistence. Gotchas: the OpenAI Agents SDK records model and
+   function-call inputs and outputs in traces by default (`trace_include_sensitive_data`); models mangle or invent placeholders
    (`<EMAIL_1>`) on the way back, so the round trip needs a validate step. Reversible
    pseudonymisation is not anonymisation. Detectors are probabilistic (Presidio says it cannot
    guarantee finding all sensitive information): detection is a layer, not the control.
-   Provider retention terms change; link the vendor page. *Skip it:* personal data in traces
+   Provider retention terms change; link the vendor data-controls page. The companion
+   `restore` checks placeholder inventory only (a swap passes) and `redact_record` is a flat
+   denylist; the control is an allowlist projection plus a recipient check. *Skip it:* personal data in traces
    nobody scoped. **Established** (practice), **Emerging** (agent traces, memory). OWASP
    LLM02:2025; Presidio docs. Seams: 4.4 model-boundary filters, 8.1 trace pipelines, 5.3
    memory writes, 8.6 retention policy; 8.5 owns application-layer minimisation and the
    placeholder round trip. Link 1.5 for context minimisation.
 5. **Delegation, not impersonation, with an audit chain** - the agent acts for a user or tenant
    and carries both identities, so audit answers "what did run X do, as whom, under which
-   grant". RFC 8693 gives the vocabulary (`act`, `may_act`; nested `act` for multi-hop). One
-   shared service account or long-lived key destroys attribution. *Skip it:* the log says
+   grant". RFC 8693 gives the vocabulary (`act`, `may_act`; nested `act` for multi-hop). Nested `act` is
+   informational only (RFC 8693 4.1); run ID and grant are audit fields your code records. A
+   shared long-lived key leaves only the application log to attribute. *Skip it:* the log says
    "the agent did it". **Established** (OAuth), **Emerging** (applied to agents). RFC 8693;
    South et al., arXiv:2501.09674.
 6. **Scoped, short-lived credentials and revocation** - scope a credential to tenant, task and
    short life; start minimal and escalate on challenge. MCP Security Best Practices (spec
    2025-11-25) name progressive scope elevation and warn against omnibus scopes (`files:*`,
-   `db:*`, `admin:*`). Revocation must be tested. On an `insufficient_scope` or denial return a
+   `db:*`, `admin:*`). Revocation must be tested, by introspection (RFC 7662) or a revocation list at action and
+   resume boundaries; RFC 8693 leaves propagation to exchanged tokens to the deployment. On an `insufficient_scope` or denial return a
    structured result that does not reveal what exists. *Skip it:* one stolen token reaches
    everything. **Emerging** for per-run agent scoping; least privilege itself is **Standard**.
 7. **The confused deputy, and sessions are not identity** - an agent or MCP server holding
-   authority can be induced to spend it for someone else. Name it correctly (Hardy 1988, the
-   compiler that overwrote a billing file). MCP forbids token passthrough, requires accepting
+   authority can be induced to spend it for someone else. Name it correctly (Hardy 1988, cited for the
+   name only until the paper text is read). MCP forbids token passthrough, requires accepting
    only tokens issued for the server, requires per-client consent on proxy servers, says
    servers must not use sessions for authentication and should bind session IDs to the user
    (`<user_id>:<session_id>`). Resumed runs (7.3) re-check identity. Protocol-agnostic; MCP is
@@ -96,8 +102,8 @@ Kleppmann, stop); frozen provider retention terms.
 
 - **Standard:** database locking and isolation; tenant isolation as a principle; least
   privilege; the confused deputy as a named problem; token audience validation.
-- **Established:** fencing tokens and the lease caveat; PII detection as a layer; token
-  exchange and delegation vocabulary.
+- **Established:** fencing tokens and the lease caveat; PII detection as a layer (detector
+  behaviour, not agent-specific adoption); token exchange and delegation vocabulary.
 - **Emerging:** agent-specific tenant isolation; per-run agent credentials and delegation
   chains; PII in agent traces and memory; MCP authorization (optional, revised between dated
   specs).
@@ -110,9 +116,9 @@ the lower tier.
 ## Aliases
 
 - authenticated delegation, agent identity: South et al., arXiv:2501.09674.
-- Identity & Privilege Abuse: OWASP Agentic Top 10 ASI03 (title read from OWASP's announcement).
 - delegation vs impersonation, actor claim: RFC 8693. confused deputy: Hardy 1988.
-- sensitive information disclosure: OWASP LLM02:2025.
+- Failure-category search terms (not aliases): Sensitive Information Disclosure (OWASP
+  LLM02:2025); Identity & Privilege Abuse (OWASP Agentic Top 10 ASI03).
 - redaction, tokenization: OWASP LLM02; Presidio (irreversible redaction vs reversible
   operators; do not conflate with anonymisation).
 - lease, fencing token: Kleppmann. Sub-mechanisms (advisory lock, token passthrough) are
@@ -123,8 +129,9 @@ the lower tier.
 
 1. PostgreSQL docs: a session-level advisory lock "is held until explicitly released or the
    session ends" and survives a rollback; two `psql` sessions show it (13.3.5).
-2. A remote MCP server consent flow in a public agent client (OAuth with an RFC 8707 `resource`
-   parameter): the reader sees the scopes requested. Candidate client to confirm in Stage 2.
+2. OpenAI Agents SDK tracing: `trace_include_sensitive_data` defaults to `True`, so a reader
+   can see function-call inputs and outputs in a default trace (docs opened 2026-11-28). The
+   earlier MCP consent-flow candidate was never confirmed and is dropped.
    Claude Code's `apiKeyHelper` is dropped: it rotates the CLI's own model key, not a delegated
    credential.
 
@@ -134,7 +141,7 @@ the lower tier.
   reported at roughly 1,000 customers, limited to object types the MCP user could normally see;
   server offline and connections reset. Maps to item 3. Asana's own page was not opened (the
   URL tried returned 404); figures here come from secondary reports, so **verify before
-  quoting**, or cite only that the exposure crossed tenants.
+  quoting**. Not cited in the chapter; stays out until a primary disclosure is opened.
 - **Salesloft Drift, August 2025.** GTIG (UNC6395): stolen OAuth tokens for the Drift
   integration; tokens revoked 20 August; the 28 August update confirms the "Drift Email"
   integration reached a very small number of Google Workspace accounts, so not only
@@ -152,6 +159,9 @@ authenticated delegation.
 ## Carrier
 
 - **Repricer:** two overlapping runs on one listing (items 1, 2). The primary code surface.
+  The companion ships isolated helpers only; the chapter labels repricer wiring as intended
+  design, with no numeric policy values, and uses the tested 1000/1100/900-cent values on a
+  generic listing (not the Aldsworth desk, whose $399 MAP floor both prices would break).
 - **Listing Studio:** multi-tenant catalog for isolation (3); a source sheet carrying personal
   data reaching prompts and traces (4). "Supplier contact details" is not in the carrier
   bible; proposed amendment if kept, else use a generic "contact fields".
@@ -172,6 +182,9 @@ authenticated delegation.
   Delegation and Authorized AI Agents," arXiv:2501.09674, v1 16 Jan 2025 (opened; the arXiv
   page names no venue, so no venue is claimed).
 - Presidio docs (presidio.dataprivacystack.org). Invariant Labs, 26 May 2025.
+- OpenAI Agents SDK, "Tracing" (opened 2026-11-28); OpenAI, "Data controls in the OpenAI
+  platform" (opened 2026-11-28); RFC 7662 Token Introspection; RFC 8693 2.1 and 4.1 (opened
+  2026-11-28).
 - Google Cloud Threat Intelligence, Salesloft Drift report (opened, 28 Aug update).
 
 ## Open questions for the author
@@ -278,3 +291,50 @@ Cuts made for budget, so the author sees what was thinned:
 - The "leases and token exchange are overhead you can skip" tail of the when-not-to clause.
 - The sentence listing what changed under agents (pause, context fan-out, an actor that follows what it reads), folded into one clause naming the three properties.
 - The "redaction step" restatement list in "Why you'd reach for it".
+
+## Second-engine review (post-draft)
+
+An independent post-draft review of the chapter, its code and this map raised 15 findings.
+Each was checked against the primary source or the companion code. 10 accepted (one for the
+map only), 5 accepted with modification, none rejected.
+
+1. Advisory-lock SQL wrote unconditionally. **Accepted.** The listing now carries
+   `WHERE version = $3` and a zero-rows conflict branch; prose says every writer must take the
+   lock and bump the version (PostgreSQL 13.3.5: advisory locks bind only callers).
+2. Tenant setting reachable from model SQL. **Accepted.** Any session can set a custom setting;
+   prose now forbids raw SQL and `set_config` from the model and has parameterized tools bind
+   the tenant.
+3. Revocation unenforced. **Accepted.** Prose requires an active-grant check (RFC 7662
+   introspection or a revocation list) on resume, notes RFC 8693 2.1 leaves propagation to the
+   deployment, and names the downstream-token test. The chapter ships no token code, so no
+   companion test.
+4. `restore` overstated. **Accepted.** Reproduced from the code: a swap passes. Prose and
+   Gotcha 4 now limit it to an inventory check and require a recipient check. A companion
+   test pinning the limit goes to the code pass.
+5. Minimisation broader than the helper. **Accepted.** Prose labels `redact_record` a flat
+   denylist and makes an allowlist of task fields the control. Code pass adds a test for the
+   nested case.
+6. Carrier callout claimed wiring. **Accepted.** Callout now says the companion ships helpers,
+   not wiring, describes intended design, and drops the fifteen-minute value (also from the
+   diagram).
+7. Numbers diverge from tests. **Accepted-modified.** Opening, alt text and diagram use the
+   tested 1000/1100/900 cents on a generic listing; the contradictory sentence is gone; prose
+   says the test stops at the conflict.
+8. Thesis overpromised. **Accepted-modified.** Gloss and the bridge sentence now say each
+   problem needs a boundary check and that each check has limits; "lands in every store"
+   softened.
+9. Trace-default claim. **Accepted.** Generic claim replaced with the verified Agents SDK
+   default, cited; it also replaces anchor 2.
+10. Provider-retention pointer missing. **Accepted.** One clause and a footnote to the
+    provider's data-controls page, no durations.
+11. Identity vocabulary overstated. **Accepted.** Prose says nested `act` is history for
+    access decisions (RFC 8693 4.1) and that run ID and grant are fields the audit log records.
+12. Demonstration scope. **Accepted-modified.** One sentence: in-memory, single-process,
+    logic not atomicity; real wiring needs atomic store enforcement and durable tokens.
+13. Ownership seam. **Accepted-modified.** Harness line widened to the execution boundary;
+    MCP session mechanics cut and linked to 2.4; the lease listing moved into a collapsible
+    block.
+14. Verification debt. **Accepted-modified.** Hardy is cited for the name only and the
+    compiler detail is cut; Asana stays out of the chapter pending a primary disclosure.
+15. Aliases and anchors. **Accepted (map only).** Failure categories split from aliases;
+    detection marked as detector behaviour, not adoption; unconfirmed anchor replaced.

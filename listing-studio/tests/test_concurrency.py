@@ -46,3 +46,15 @@ def test_restore_rejects_dropped_and_invented_placeholders():
         restore("mail someone", m)
     with pytest.raises(ValueError, match="invented"):
         restore(text + " <EMAIL_9>", m)
+
+
+def test_restore_accepts_swapped_placeholders():
+    # The 8.5 prose relies on this: restore cannot tell a swapped reply from a correct one.
+    _, mapping = pseudonymise("a@x.com then b@y.com")
+    assert restore("<EMAIL_2> then <EMAIL_1>", mapping) == "b@y.com then a@x.com"
+
+
+def test_redact_record_keeps_nested_fields():
+    # The 8.5 prose relies on this: redact_record is a flat-record denylist.
+    record = {"sku": "S1", "contact_email": "a@b.com", "notes": {"contact_email": "a@b.com"}}
+    assert redact_record(record) == {"sku": "S1", "notes": {"contact_email": "a@b.com"}}

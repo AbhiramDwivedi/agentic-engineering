@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 612" width="800" height="612" role="img" aria-labelledby="ttl desc">
   <title id="ttl">Locks, PII and identity: the model decides, and a check in your code sits on every crossing to the systems it touches</title>
-  <desc id="desc">On the left, a rounded box is the model, which decides. It picks a price, asks for rows, reads a record and makes a call. Every one of those crosses a rectangle, a check in your code, before it reaches what it touches on the right. On the write, the model's price of $379 was decided at version 1, the store sees the row is now at version 2, refuses it as a conflict, and the run re-reads and asks the model again; the listing store keeps $389 from the run that won. On the query, a data layer filters every query by a tenant bound from the signed-in session, set per transaction and never taken from the prompt, so a shared database holding every merchant's rows returns only this merchant's. For personal data, a supplier record carrying a contact's name and email passes a redaction step on its way into the prompt, which drops fields the task does not need and swaps the rest for placeholders, so the prompt sees EMAIL_1 rather than the address, and the same step runs before the trace and storage. On the call, the credential is scoped to the run, to one merchant, one task and 15 minutes, naming the merchant as subject and run 4812 as actor; anything outside it is denied with insufficient_scope, and the pricing API accepts only tokens issued for it. Four crossings, four checks, all in your code, and none of them asks the model to behave.</desc>
+  <desc id="desc">On the left, a rounded box is the model, which decides. It picks a price, asks for rows, reads a record and makes a call. Every one of those crosses a rectangle, a check in your code, before it reaches what it touches on the right. On the write, the model's price of $9.00 was decided at version 1, the store sees the row is now at version 2, refuses it as a conflict, and the run must re-read; the listing store keeps $11.00 from the run that won. On the query, a data layer filters every query by a tenant bound from the signed-in session, set per transaction and never taken from the prompt, so a shared database holding every merchant's rows returns only this merchant's. For personal data, a supplier record carrying a contact's name and email passes a redaction step on its way into the prompt, which drops fields the task does not need and swaps the rest for placeholders, so the prompt sees EMAIL_1 rather than the address, and the same step runs before the trace and storage. On the call, the credential is scoped to the run, to one merchant, one task and a short life, naming the merchant as subject and run 4812 as actor; anything outside it is denied with insufficient_scope, and the pricing API accepts only tokens issued for it. Four crossings, four checks, all in your code, and none of them asks the model to behave.</desc>
   <style>
   text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   .h1 { font-size: 19px; font-weight: 700; }
@@ -62,11 +62,11 @@
   <text class="sub txt-mute" x="314" y="194">then ask the model again, at v2</text>
   <rect class="soft-box" x="604" y="124" width="172" height="76" rx="8"/>
   <text class="box-t txt" x="690" y="150" text-anchor="middle">Listing store</text>
-  <text class="sub txt-mute" x="690" y="168" text-anchor="middle">keeps $389 at v2,</text>
+  <text class="sub txt-mute" x="690" y="168" text-anchor="middle">keeps $11.00 at v2,</text>
   <text class="sub txt-mute" x="690" y="183" text-anchor="middle">from the run that won</text>
   <line class="wire" x1="166" y1="162" x2="296" y2="162" marker-end="url(#ar)"/>
   <line class="wire" x1="562" y1="162" x2="600" y2="162" marker-end="url(#ar)"/>
-  <text class="sub txt-mute" x="232" y="154" text-anchor="middle">write $379</text>
+  <text class="sub txt-mute" x="232" y="154" text-anchor="middle">write $9.00</text>
   <text class="sub txt-mute" x="232" y="180" text-anchor="middle">decided at v1</text>
   <!-- row 2 -->
   <text class="box-t txt-model" x="94" y="266" text-anchor="middle">asks for rows</text>
@@ -101,7 +101,7 @@
   <text class="box-t txt-model" x="94" y="466" text-anchor="middle">makes a call</text>
   <rect class="code-box" x="300" y="418" width="260" height="88" rx="3"/>
   <text class="box-t txt" x="314" y="442">Credential scoped to the run</text>
-  <text class="sub txt-mute" x="314" y="462">one merchant · one task · 15 minutes</text>
+  <text class="sub txt-mute" x="314" y="462">one merchant · one task · short life</text>
   <text class="sub txt-mute" x="314" y="478">subject: merchant · actor: run 4812</text>
   <text class="sub txt-esc" x="314" y="494">anything else: insufficient_scope</text>
   <rect class="soft-box" x="604" y="424" width="172" height="76" rx="8"/>
