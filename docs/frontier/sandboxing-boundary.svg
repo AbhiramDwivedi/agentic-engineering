@@ -126,6 +126,6 @@
 <text class="sub txt-mute" x="104" y="362">result</text>
 
 <!-- what the drawing does and does not claim -->
-<text class="cap txt-mute" x="20" y="512">Your code fixes the policy before the model speaks. The walls hold only as far as the backend</text>
+<text class="cap txt-mute" x="20" y="512">Your code sets the policy; the model can only ask. The walls hold only as far as the backend</text>
 <text class="cap txt-mute" x="20" y="528">that enforces them: an OS sandbox, gVisor or a microVM, not the policy object on its own.</text>
 </svg>

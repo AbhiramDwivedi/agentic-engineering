@@ -10,7 +10,7 @@ MAX_OUTPUT_CHARS = 2000  # a backend never returns unbounded output to the model
 
 @dataclass(frozen=True)
 class ExecResult:
-    exit_code: int | None  # None when the run was killed by the timeout
+    exit_code: int | None  # None when killed by the timeout or never started
     stdout: str
     stderr: str
     timed_out: bool = False

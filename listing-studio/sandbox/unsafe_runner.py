@@ -15,10 +15,13 @@ class UnsafeSubprocessBackend:
         try:
             p = subprocess.run(
                 [sys.executable, "-c", code],
-                capture_output=True, text=True, timeout=timeout_s,
+                capture_output=True, text=True, errors="replace",
+                timeout=timeout_s,
             )
         except subprocess.TimeoutExpired:
             return ExecResult(None, "", "timed out", timed_out=True)
+        except OSError as e:
+            return ExecResult(None, "", f"backend unavailable: {type(e).__name__}")
         out, c1 = bound(p.stdout)
         err, c2 = bound(p.stderr)
         return ExecResult(p.returncode, out, err, truncated=c1 or c2)

@@ -1,4 +1,5 @@
 import os
+import subprocess
 import tempfile
 
 import pytest
@@ -70,3 +71,18 @@ def test_unsafe_runner_has_no_containment():
         assert r.exit_code == 0 and r.stdout.strip() == "secret"
     finally:
         os.unlink(path)
+
+
+def test_unsafe_runner_undecodable_output_is_a_result():
+    code = "import sys; sys.stdout.buffer.write(b'\\x81\\xff')"
+    r = UnsafeSubprocessBackend().run(code, 20)
+    assert r.exit_code == 0
+
+
+def test_unsafe_runner_launch_failure_is_a_result(monkeypatch):
+    def boom(*args, **kwargs):
+        raise FileNotFoundError("no interpreter")
+
+    monkeypatch.setattr(subprocess, "run", boom)
+    r = UnsafeSubprocessBackend().run("print(1)", 1)
+    assert r.exit_code is None and "unavailable" in r.stderr and not r.timed_out

@@ -7,10 +7,12 @@
 > production postmortems (almost none published). Bar: definitive but tight.
 
 **Thesis.** A sandbox is an enforced boundary your code builds around what the model's code can
-touch, and it only helps if you name the threat, cover every execution path, and refuse to give
-the code both sensitive data and an outbound channel.
+touch. It limits an injected agent only when every execution path obeys it; exfiltration
+resistance is a separate property that depends on the capabilities the whole agent retains.
 
-**Litmus.** Your code decides the boundary; the model's choices inside it belong to 2.5. This is
+**Litmus.** Your code decides the boundary; the model's choices inside it belong to 2.5. A model
+may request more access; only an authorization flow your code runs grants it (the companion's
+frozen policy is one implementation choice). This is
 established engineering inside the harness, not agentic novelty.
 
 ## The mental model
@@ -37,9 +39,11 @@ Ranked. `[+]` = no existing chapter text (stub only).
    that isn't (subprocess plus timeout sold as safe). **Standard** (principle). (Anthropic
    2025-10-20; Claude Code docs.)
 2. **Mechanisms, compared against a threat model** `[+]`. OS sandbox (Seatbelt, bubblewrap),
-   container (shared host kernel), gVisor (user-space kernel; its docs reject assuming
-   virtualization hardware is automatically safer), Firecracker microVM (own guest kernel).
-   Composable, each trading startup and compatibility for shared surface. **Established**
+   container (shared host kernel), gVisor (an application kernel that mediates system calls, not
+   a separate guest kernel; its docs reject assuming virtualization hardware is automatically
+   safer), Firecracker microVM (own guest kernel). Composable, each trading startup and
+   compatibility for shared surface. Choose by assets, attacker capability, exposed host
+   interfaces and acceptable residual risk; an injected local agent can run hostile code. **Established**
    (implementation trade-offs); vendor selection is **Emerging**. (gVisor docs; Agache et al.,
    NSDI 2020.)
 3. **Default containers fail in documented ways** `[+]`. Docker socket, privileged mode, writable
@@ -51,7 +55,8 @@ Ranked. `[+]` = no existing chapter text (stub only).
    Different threat models and knobs. **Standard.**
 5. **Network egress is the second wall; filesystem, credential and network policy as one
    section** `[+]`. Default-deny, hostname allowlist through a proxy; documented gaps: no TLS
-   inspection, UDP/QUIC not carried, fully disabled network in the hosted code tool. Cite OWASP
+   inspection, UDP/QUIC not carried, proxy-unaware clients (plain `ssh`, most database drivers)
+   fail even for allowed hosts, fully disabled network in the hosted code tool. Cite OWASP
    ASI02 ("Execution Sandboxes and Egress Controls") and ASI05 (strict network limits) each for
    what it says. **Standard.**
 6. **Failure classes, kept separate** `[+]`. Dangerous configuration (`dangerouslyDisableSandbox`
@@ -61,18 +66,25 @@ Ranked. `[+]` = no existing chapter text (stub only).
 7. **The result contract** `[+]`. What the model gets back after a denied operation, nonzero
    exit, timeout, expired environment or unavailable backend: a bounded structured result (status,
    exit info, truncated output, actionable diagnostic), as Anthropic's execution API separates
-   execution results from tool errors. Failure never widens permissions on its own. Model recovery
-   -> 2.5; deterministic retry -> 3.7. **Standard.**
+   execution results from tool errors. Infrastructure failures (backend will not launch, output
+   will not decode) are results too, not escaping exceptions. Failure never widens permissions on
+   its own. Model recovery -> 2.5; deterministic retry -> 3.7. The split is **Standard**; the
+   specific schema is the chapter's design recommendation.
 8. **Tenant separation and resource limits as security obligations** `[+]`. Bind each environment
    to one tenant and session, restrict reuse, clean up explicitly (OWASP ASI05 per-session
    isolation; E2B paused sandboxes persist filesystem and memory until killed). Enforce CPU,
    memory, process-count, storage, output and wall-clock limits and kill descendant processes
-   (Docker has no limits by default; gVisor leaves exhaustion to host cgroups). Identity -> 8.5;
-   recovery -> 7.3. Warm-pool economics -> 8.4/8.7. **Emerging.**
+   (Docker has no limits by default; gVisor leaves exhaustion to host cgroups). Bound output at
+   capture time, not only before return. Identity -> 8.5; recovery -> 7.3. Warm-pool economics ->
+   8.4/8.7. Tenant and resource isolation **Established**; specific lifecycle products (pausable
+   environments) **Emerging**.
 9. **Sandbox versus approvals; the trifecta**, as brief distinctions. Approvals set when the agent
    asks; the sandbox sets technical limits. Sensitive data plus untrusted content plus an outbound
-   channel (Willison 2025-06-16) survives a perfect sandbox; restrict before execution, and
-   remember authority already in context. **Standard.** -> 4.3, 4.6.
+   channel (Willison 2025-06-16) survives a perfect sandbox; the trifecta is agent-wide. Inventory
+   every communication path, including tool results returned to the model and other tools, and
+   remember authority already in context. A filesystem wall can remove private-data access, so
+   the sandbox can narrow more than one leg. The configuration check covers only the sandbox it
+   configures. **Standard.** -> 4.3, 4.6.
 
 ## Mention-and-link
 
@@ -93,7 +105,7 @@ Ranked. `[+]` = no existing chapter text (stub only).
 
 - **Standard:** filesystem plus network isolation as a pair; covering every execution path;
   default-deny egress; sandbox and approvals as separate controls.
-- **Established:** OS, gVisor and microVM isolation of untrusted generated code with known
+- **Established:** tenant separation and resource limits; OS, gVisor and microVM isolation of untrusted generated code with known
   trade-offs; auditing sandbox settings; container-escape risk.
 - **Emerging:** hosted agent-sandbox platforms as a category and vendor choice; escape
   benchmarks; stateful, pausable sandboxes.
@@ -108,15 +120,18 @@ Actual alternate names: code execution sandbox, sandbox agents, execution bounda
 vocabulary), sandbox mode (OpenAI's coding agent), `/sandbox` (Claude Code). Not synonyms: microVM is an
 implementation mechanism; Code Interpreter is a tool that provides sandboxed execution. "Isolation
 ladder" is invented and dropped. Gulli and Nawalgaria, *Building AI Agents* (2026), ch12 "Code
-Execution and Sandbox Agents", ch15 for the boundary; TOC at
-link.springer.com/book/10.1007/978-3-032-39096-7; the edition and definition need a pass before
-attribution.
+Execution and Sandbox Agents", ch15 for the boundary. The published chapter (Springer, first
+online 2026-11-07, 2027 edition; doi.org/10.1007/978-3-032-39096-7_12) describes a sandbox that
+executes generated code "in a secure, disposable, and isolated environment"; that is a
+description, not a named definition. "Sandbox agents" is a broader agent category, not a synonym,
+and stays out of the chapter's alias line.
 
 ## Reader-verifiable anchors
 
 1. In Claude Code on macOS, Linux or WSL2, with the sandbox on, ask Claude to run `touch
    ~/sandbox-probe` (expect "Operation not permitted" or "Read-only file system") and `curl
-   --noproxy '*' https://example.com` (expect "Could not resolve host"). A command typed at the
+   --noproxy '*' https://example.com` (expect "Could not resolve host"). Precondition: the home
+   directory is not among the sandbox's writable paths (it is not by default). A command typed at the
    `!` prompt usually runs unsandboxed, so it proves nothing. Decline any retry outside the
    sandbox. This tests those two restrictions, not complete isolation. (Claude Code docs.)
 2. OpenAI's coding-agent CLI: `sandbox_mode` accepts read-only, workspace-write, danger-full-access, separate from
@@ -142,7 +157,9 @@ attribution.
 Listing Studio does not run model-written code. Proposed, pending an author decision and a
 `meta/carrier-bible.md` update first (the bible requires new specifics added there): a
 merchant-facing analyst that writes Python over a merchant's sales CSVs. The Repricer works
-through typed tools, a contrast case rather than settled canon. Code: yes, small.
+through typed tools that run no model-written code, a contrast case rather than settled canon; a
+typed tool that hands model input to a shell, parser or template engine needs assessing too
+(OWASP ASI05). Code: yes, small.
 `listing_studio.sandbox`: an `ExecutionBackend` interface; one functioning OS-enforced isolation
 backend (not a subprocess wrapper) with negative tests that forbidden file and network access
 fail; the bounded result contract (item 7); a subprocess-plus-timeout runner kept only as the
@@ -162,7 +179,7 @@ constraints docs.
 
 > **Verify before quoting:** OpenAI page paths redirect; its protected-path and default-network
 > details were not read. Hosted-sandbox limits and E2B's isolation tech need a primary-source
-> pass. The Gulli ch12 row needs a definition check.
+> pass. The Gulli ch12 row was checked against the published abstract (see Aliases).
 
 ## Map review (Stage 1.5)
 
@@ -247,3 +264,21 @@ Prose critique:
 10. Approval-prompt trigger bullet: rejected; it is a common reason teams adopt a sandbox, and Gotchas 3 to 5 qualify it.
 
 Also cut: the uncited Docker-socket example in Gotcha 2. Never added: E2B, and the per-session OWASP attribution (per-session binding stays as uncited engineering advice).
+
+## Second-engine review (post-draft)
+
+Independent review of the finished chapter, code and map. Each finding verified against the primary source before disposition.
+
+1. Blocker, sandbox egress versus agent-wide exfiltration: accepted-modified. Trifecta paragraph now says the sandbox can narrow two legs and the trifecta is agent-wide (output returns to the model; other tools can send); the `Policy` check is scoped to one sandbox; thesis and close now count every way out the whole agent has. Must-cover 9 updated. Wider defense left in 4.6.
+2. Failure-return contract incomplete: accepted-modified, code change. Reproduced: on Windows a child writing byte `0x81` to stdout makes `UnsafeSubprocessBackend.run` raise instead of returning a result; a launch failure (`OSError`) also escapes. Fixed in code, with two tests: both become results with a diagnostic in `stderr` and `exit_code` None, rather than a new error type, to keep the quoted contract small; the "every run" sentence becomes true with it. Must-cover 7 updated.
+3. Fake does not demonstrate enforcement: accepted-modified. The fake is now described as checking program text and running nothing; trace step 2 says "accepts"; the tests "check" decisions on literal patterns and "prove no containment". "Walks straight past it" kept: it is accurate for a text scan.
+4. Output bound misstated: accepted, prose only. Now "stdout and stderr each capped at 2,000 characters"; the capture-time memory risk (Python's `communicate` buffers all output) is added to the real-backend requirements in "From one sandbox to many".
+5. Mechanism rule contradicts threat framing: accepted-modified. Selection now names what sits next to the code and the host interfaces still exposed; the local OS sandbox holds only while the machine holds little worth taking, since an injected agent can run hostile code; gVisor described as its own kernel answering system calls, distinct from a microVM's guest kernel. Must-cover 2 updated.
+6. Typed-tool exemption too absolute: accepted-modified. Counter-trigger now requires that no tool hands model input to a shell or interpreter; callout and See also narrowed. OWASP ASI05 confirmed to include execution through tool interfaces and unsafe serialization.
+7. Proxy-unaware clients: accepted. Verified in the Claude Code sandboxing docs; one sentence added to Gotcha 5. Must-cover 5 updated.
+8. Thesis overstates: accepted-modified. Opening now: the sandbox limits an injected agent only when every executing path obeys it, and does not by itself keep data in. Map thesis rewritten to match.
+9. Maturity labels: accepted-modified, map only. Tenant and resource isolation moved to Established; pausable lifecycle products stay Emerging; the result schema is labelled the chapter's design recommendation. The chapter's overall Established line already matched.
+10. Probe precondition: accepted. Verified in the vendor docs (home directory is not writable by default); chapter and anchor 1 now state it.
+11. Alias verification: accepted-modified, map only. Published chapter verified (first online 2026-11-07, 2027 edition); its abstract describes a sandbox rather than defining the term by name. "Sandbox agents" kept out of the alias line; no new aliases.
+12. Litmus freezes policy: accepted-modified. Reverses Stage 5 cold-read item 6. OpenAI's coding-agent docs describe approval-gated escalation beyond the sandbox. Chapter now says the model can ask and only an approval your code runs can grant it; recovery paths do not widen the policy on their own; diagram caption changed to match.
+13. Bloat: accepted-modified. Trimmed here only (no catalog edits): the Auto-GPT analogy sentence, a repeated probe caveat, the Unix-socket clause, a repeated CVE sentence, the regex restatement, the cross-platform line and smaller cuts. These partly undo Stage 5 fact-check 5 (the regexes are still described by the code comment), cold-read 3 (the analogy is now one sentence) and cold-read 4, and trim the Gotcha 3 chain that prose-critique 9 kept.
