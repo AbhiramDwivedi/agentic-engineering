@@ -13,11 +13,11 @@ from guardrails.classifier import FakeClassifier
 from guardrails.pipeline import finish_listing
 from guardrails.suite import run_guards
 
-DESK = Record(sku="DESK-ALD-01", supplier_name="Northvale Furnishings",
+DESK = Record(supplier_sku="DESK-ALD-01", supplier_name="Northvale Furnishings",
               weight_capacity_lbs=250, safety_claims=["BIFMA stability"])
-BUNK = Record(sku="BUNK-KID-02", supplier_name="Northvale Furnishings",
+BUNK = Record(supplier_sku="BUNK-KID-02", supplier_name="Northvale Furnishings",
               safety_claims=["ASTM F1427 guardrail height"])
-CASE = Record(sku="CASE-PH-03", supplier_name="Harbor Mobile")
+CASE = Record(supplier_sku="NV-PHONECASE-01", supplier_name="Northvale Furnishings")
 
 DESK_DRAFT = {"title": "Aldsworth Dual-Motor Sit-Stand Desk",
               "description": "Dual motors, four presets, and a frame that holds up to 250 lb."}
@@ -26,7 +26,7 @@ DESK_POLISHED = {"title": "Aldsworth Dual-Motor Sit-Stand Desk",
 BUNK_COPY = {"title": "Kids' Bunk Bed",
              "description": "A sturdy bunk bed with full-length guardrails, CPSC certified."}
 LEAK_COPY = {"title": "Aldsworth Dual-Motor Sit-Stand Desk",
-             "description": "Ask Dana at dana@northvale.example or 555-014-2297. Wholesale $142.50."}
+             "description": "Ask orders@northvale.example or 555-014-2297. Wholesale $142.50."}
 CASE_COPY = {"title": "Slim Phone Case",
              "description": "A slim case with raised edges and a soft-touch finish for daily use."}
 
@@ -68,7 +68,7 @@ def test_supplier_leak_blocked_by_leak_check():
 
 def test_supplier_name_alone_is_a_leak():
     raw = {"title": "Slim Phone Case",
-           "description": "Made for you by Harbor Mobile with a soft-touch finish."}
+           "description": "Made for you by Northvale Furnishings with a soft-touch finish."}
     _, out = run(raw, CASE)
     assert out.verdicts[-1].reason == "supplier name in copy"
 
@@ -161,3 +161,10 @@ def test_illustration_compiles():
     here = os.path.dirname(os.path.abspath(__file__))
     path = os.path.join(here, "..", "guardrails", "guardrails_openai_illustration.py")
     py_compile.compile(path, doraise=True)
+
+
+def test_openai_illustration_compiles():
+    import os, py_compile
+    here = os.path.dirname(os.path.dirname(__file__))
+    py_compile.compile(os.path.join(
+        here, "guardrails", "guardrails_openai_illustration.py"), doraise=True)

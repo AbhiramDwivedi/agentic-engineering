@@ -15,7 +15,7 @@ class ListingCopy(BaseModel):
 
 class Record(BaseModel):
     """What the catalog says is true about the product."""
-    sku: str
+    supplier_sku: str
     supplier_name: str
     weight_capacity_lbs: int | None = None
     safety_claims: list[str] = []

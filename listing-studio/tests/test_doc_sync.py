@@ -139,6 +139,7 @@ GUARDRAILS_ANCHORS = {
     "guard-classify":    "suite.py",
     "guard-suite":       "suite.py",
     "guard-pipeline":    "pipeline.py",
+    "guard-openai":      "guardrails_openai_illustration.py",
 }
 
 

@@ -10,7 +10,7 @@ from agents import (Agent, GuardrailFunctionOutput, OutputGuardrailTripwireTrigg
                     RunContextWrapper, Runner, output_guardrail)
 from pydantic import BaseModel
 
-from .checks import ListingCopy, Record, claim_check, leak_check
+from .checks import Record, claim_check, leak_check, schema_check
 
 
 class CopyOut(BaseModel):
@@ -18,15 +18,19 @@ class CopyOut(BaseModel):
     description: str
 
 
-RECORD = Record(sku="DESK-ALD-01", supplier_name="Northvale Furnishings",
+RECORD = Record(supplier_sku="DESK-ALD-01", supplier_name="Northvale Furnishings",
                 weight_capacity_lbs=250)
 
 
+# --8<-- [start:guard-openai]
 @output_guardrail
 async def copy_guardrail(ctx: RunContextWrapper, agent: Agent,
                          output: CopyOut) -> GuardrailFunctionOutput:
-    copy = ListingCopy(title=output.title, description=output.description)
-    verdicts = [claim_check(copy, RECORD), leak_check(copy, RECORD)]
+    schema, copy = schema_check(output.model_dump())
+    if copy is None:
+        return GuardrailFunctionOutput(output_info=[schema.model_dump()],
+                                       tripwire_triggered=True)
+    verdicts = [schema, claim_check(copy, RECORD), leak_check(copy, RECORD)]
     return GuardrailFunctionOutput(
         output_info=[v.model_dump() for v in verdicts],
         tripwire_triggered=any(v.blocks for v in verdicts))
@@ -41,3 +45,4 @@ async def write_or_hold(prompt: str):
         return (await Runner.run(writer, prompt)).final_output
     except OutputGuardrailTripwireTriggered:
         return None   # route the listing to review
+# --8<-- [end:guard-openai]
