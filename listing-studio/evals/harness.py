@@ -15,33 +15,48 @@ class Rate:
     mean: float
     low: float
     high: float
+    scores: tuple[float, ...] = ()   # per-case pass fractions
+
+
+# Student's t at 97.5% for df 1..30 (the stdlib has no quantile); 1.96 beyond.
+T975 = (12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228,
+        2.201, 2.179, 2.160, 2.145, 2.131, 2.120, 2.110, 2.101, 2.093, 2.086,
+        2.080, 2.074, 2.069, 2.064, 2.060, 2.056, 2.052, 2.048, 2.045, 2.042)
+
+
+def interval(xs: list[float], lo: float, hi: float) -> tuple[float, float, float]:
+    """Mean and 95% interval from the standard error across the items."""
+    n = len(xs)
+    mean = sum(xs) / n
+    sd = math.sqrt(sum((x - mean) ** 2 for x in xs) / (n - 1))
+    half = (T975[n - 2] if n <= 31 else 1.96) * sd / math.sqrt(n)
+    return mean, max(lo, mean - half), min(hi, mean + half)
 
 
 def run_eval(system: Callable[[EvalCase], dict], cases: list[EvalCase],
              trials: int = 5) -> Rate:
-    """Pass rate with a 95% interval from the standard error across cases.
-
-    Each case's score is its pass fraction over `trials` runs. The cases are
-    the sample, so the error bar is the CLT standard error of the per-case
-    scores (Miller, arXiv 2411.00640), not a binomial over all trials as if
-    they were independent questions.
-    """
+    """Pass rate over cases; each case scores its pass fraction over `trials` runs."""
     scores = [
         sum(grade_attributes(c, system(c)).passed for _ in range(trials)) / trials
         for c in cases
     ]
-    n = len(scores)
-    mean = sum(scores) / n
-    var = sum((s - mean) ** 2 for s in scores) / (n - 1)
-    half = 1.96 * math.sqrt(var / n)
-    return Rate(mean, max(0.0, mean - half), min(1.0, mean + half))
+    return Rate(*interval(scores, 0.0, 1.0), tuple(scores))
+
+
+def paired_difference(a: Rate, b: Rate) -> Rate:
+    """Per-case b - a with its interval: both versions ran the same cases."""
+    if not a.scores or len(a.scores) != len(b.scores):
+        raise ValueError("need the same non-empty cases scored for both versions")
+    diffs = [y - x for x, y in zip(a.scores, b.scores)]
+    return Rate(*interval(diffs, -1.0, 1.0), tuple(diffs))
 
 
 def compare(a: Rate, b: Rate) -> str:
-    """Call a winner only when the intervals do not overlap."""
-    if b.low > a.high:
+    """Call a winner only when the interval on the per-case difference excludes zero."""
+    d = paired_difference(a, b)
+    if d.low > 0:
         return "b is better"
-    if a.low > b.high:
+    if d.high < 0:
         return "a is better"
     return "not distinguishable"
 # --8<-- [end:evals-harness]

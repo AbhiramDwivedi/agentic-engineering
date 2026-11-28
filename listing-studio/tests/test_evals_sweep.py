@@ -11,7 +11,8 @@ def test_expected_rates():
 def test_sweep_values():
     r = sweep()
     assert r["seeds"] == 200
-    assert r["winners"] == 2
+    assert r["winners"] == 15
+    assert r["losers"] == 3
     assert r["min_gap"] == pytest.approx(-30.0)
     assert r["max_gap"] == pytest.approx(32.5)
     assert r["no_better"] == 0.385

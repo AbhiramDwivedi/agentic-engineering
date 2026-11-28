@@ -15,8 +15,7 @@ class Grade:
 
 # --8<-- [start:evals-code-grader]
 def grade_attributes(case: EvalCase, listing: dict) -> Grade:
-    """Pass only if every required attribute is present and right, and
-    nothing forbidden was invented. A correct do-nothing passes."""
+    """Pass only if every required attribute is present and right and nothing forbidden was invented."""
     problems = [
         f"{key}: want {want!r}, got {listing.get(key)!r}"
         for key, want in case.required.items()
@@ -43,8 +42,7 @@ def parse_verdict(reply: str) -> bool:
 def judge_listing(
     judge: Callable[[str], str], criteria: list[str], listing_text: str
 ) -> dict[str, bool]:
-    """One isolated call per criterion, one binary verdict each. The judge
-    returns verdicts; it never decides what happens next."""
+    """One isolated call per criterion, one binary verdict each."""
     return {
         c: parse_verdict(judge(JUDGE_PROMPT.format(criterion=c, listing=listing_text)))
         for c in criteria
