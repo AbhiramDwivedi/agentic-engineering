@@ -7,7 +7,7 @@ def calibrate(rows: list[tuple[float, bool]], bins: int = 5) -> dict:
     """rows: (P(true) the model gave, whether it was actually true).
 
     Returns expected calibration error (ECE) and the lowest confidence threshold
-    above which every prediction on this fixture was correct.
+    at or above which every prediction on this fixture was correct.
     """
     n = len(rows)
     ece = 0.0

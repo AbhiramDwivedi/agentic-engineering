@@ -2,7 +2,7 @@
 from decision_models.calibrate import calibrate
 from decision_models.policy import compliance_gate, decide
 from decision_models.question import (
-    Answer, FakeDecisionClient, choice, predicate, score,
+    Answer, FakeDecisionClient, Question, choice, predicate, score,
 )
 
 P65 = predicate("Is a required Prop 65 warning missing from the listing?")
@@ -46,14 +46,14 @@ CLEAN = Answer({"true": 0.02, "false": 0.98})
 def test_gate_pass_block_escalate_one_request():
     qs = [P65, SAFE, LOAD]
     c = _client(CLEAN, CLEAN, CLEAN)
-    assert compliance_gate(c, "NV-ALDSWORTH-DM", qs) == "pass"
+    assert compliance_gate(c, "NV-PHONECASE-01", qs) == "pass"
     assert c.calls == 1
     bad = Answer({"true": 0.98, "false": 0.02})
     assert compliance_gate(_client(CLEAN, bad, CLEAN), "NV-ALDSWORTH-DM", qs) == "block"
     unsure = Answer({"true": 0.55, "false": 0.45})
-    assert compliance_gate(_client(CLEAN, unsure, CLEAN), "NV-PHONECASE-01", qs) == "escalate"
+    assert compliance_gate(_client(CLEAN, unsure, CLEAN), "NV-ALDSWORTH-DM", qs) == "escalate"
     refused = Answer(None, refused=True)
-    assert compliance_gate(_client(CLEAN, refused, CLEAN), "NV-PHONECASE-01", qs) == "escalate"
+    assert compliance_gate(_client(CLEAN, refused, CLEAN), "NV-ALDSWORTH-DM", qs) == "escalate"
 
 
 FIXTURE = [(0.98, True), (0.95, True), (0.92, True), (0.90, True), (0.05, False),
@@ -74,6 +74,8 @@ def test_empty_or_malformed_distribution_escalates():
     assert decide(Answer({}), P65) == "escalate"
     assert decide(Answer({"true": -3.0, "false": 4.0}), P65) == "escalate"
     assert decide(Answer({"true": float("nan"), "false": 0.5}), P65) == "escalate"
+    assert decide(Answer({"true": 0.95, "false": 0.95}), P65) == "escalate"
+    assert decide(Answer({"a": 1.0}), Question("choice", "x", ())) == "escalate"
 
 
 class _ShortClient:

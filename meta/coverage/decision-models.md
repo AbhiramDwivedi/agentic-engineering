@@ -6,17 +6,17 @@
 
 **Thesis.** A decision model swaps text generation for one pass that returns a probability
 distribution over options your code defined, and that pays off only when your code owns the
-thresholds, checks calibration on your own labeled data, and refuses a fallback that returns a
-number with no distribution behind it.
+thresholds, checks calibration on your own labeled data, and treats a fallback that returns a
+label, or a sentinel, with no distribution behind it as missing.
 
 ## The mental model
 
 A decision model is a model call that generates no text. It returns P(true) for a statement, a
 distribution over fixed options, or a distribution over rungs of an ordered rubric. The model
 produces the distribution per request; thresholds, abstain, escalate and combination rules live in
-code. Litmus: **a capability, not a pattern** (hexagon, Part II sibling of 2.2). Which control-flow
-class a use falls in depends on the caller: a threshold inside a router is 3.2's call, a gate in the
-harness is 2.6's. Do not sell it as new: it is a classifier with probability outputs behind a new
+code. Litmus: **a capability, not a pattern** (hexagon, Part II sibling of 2.2). The capability
+itself is non-structural; any branch gated on its output, a 3.2 router or a 2.6 harness check, is a
+model-judged decision whose threshold and enforcement live in code. Do not sell it as new: it is a classifier with probability outputs behind a new
 API. Constructive answer on the same page: use the distribution, own the threshold.
 
 ## Must-cover (ranked, 8)
@@ -26,7 +26,8 @@ API. Constructive answer on the same page: use the distribution, own the thresho
    vendor: OpenAI score takes 2 to 10 levels, Google choice takes 2 to 255 options (its post states
    no score maximum). Spellings differ: predicate (OpenAI) / `noul` (TypeSafe, Perplexity, Google) /
    `boolean` (Vercel AI SDK). Several questions share one input in one request (OpenAI 1 to 400,
-   Google up to 1,000). Vendors add further shapes; out of scope. Skip it: readers hear "classify
+   Google up to 1,000). Shared state can be multimodal: the Vercel SDK takes JSON and images, Google
+adds audio, video and PDFs, TypeSafe takes text and JSON only. Skip it: readers hear "classify
    with an LLM" and miss that the output is a distribution. **n/a** (definition).
 2. **One judgment per question, batched in one call, combined in code**: TypeSafe's docs say a
    question weighing several independent factors should be decomposed and recombined in code.
@@ -56,13 +57,14 @@ API. Constructive answer on the same page: use the distribution, own the thresho
    Google (per that page). The TypeSafe gateway fallback sentinel is `confidence: 0` and
    `probabilities: {}`, documented as "unavailable". Code that thresholds on `confidence` must
    handle absence, and a per-question refusal (OpenAI) or timeout needs a typed return, not an
-   exception. Skip it: a swapped provider silently changes what the number means. **Emerging.**
+   exception. Skip it: a swapped provider silently changes what the number means. **Standard**
+   (typed handling of absent distributions, refusals and timeouts), **Emerging** (cross-provider
+   decision-model adapters).
 6. **Reliability limits, single decisions and closed loops**: System1-Arena (arXiv:2610.21244;
-   92k questions, 105 tasks, 138 closed-loop environments, 30 models): largest System-1 models match
-   fast closed LLMs on non-agentic tasks with better calibration at about a quarter of the latency;
-   in closed loops large open LLMs succeed most (up to 32.9%) and small System-1 models rarely
-   succeed. The abstract does not report large System-1 closed-loop scores; check the table before
-   drafting. Jev (arXiv:2609.37647): 90% optimal Blackjack action, weak on FrozenLake. Say "single
+   30 models): largest System-1 models match fast closed LLMs on non-agentic tasks with better
+   calibration at about a quarter of the latency. Closed loops (Table 2): Gemma-4-31B 32.9%,
+   Decision-2.0-Vega-27B (largest System-1) 26.5%, GPT-6 Luna 22.9%, Jev 1.13 17.4%; small System-1
+   models rarely succeed. Jev (arXiv:2609.37647): 90% optimal Blackjack action, weak on FrozenLake. Say "single
    decisions, not trajectories". Inside single decisions: low-resource languages, noisy labels and
    rubric judgments degrade; three-run agreement ran 92.30% to 100% (arXiv:2610.38448); no knowledge
    absent from the input. **Contested** (closed loops), **Emerging** (the rest).
@@ -70,16 +72,20 @@ API. Constructive answer on the same page: use the distribution, own the thresho
    Wu and Lim (arXiv:2609.28613, 2026-09-23), 510 reconstructed InjecAgent cases against Jev:
    malicious content shifts action probabilities but rarely makes it pick the attacker's target;
    adaptive score-feedback attacks doubled the mean highest attacker-target probability, and
-   validated success rose from 1.8% to 3.5%. Where untrusted input drives a routing or compliance
+   validated success rose from 1.8% to 3.5%, one reconstructed benchmark and no safety floor.
+   JevAdvBench (Hu et al., arXiv:2609.31142, 2026-09-25): 862 questions, twelve black-box attacks
+   flip 46.3% of Jev's correct decisions against 0.17% for identical reruns; eight open TDMs are
+   also affected. Where untrusted input drives a routing or compliance
    gate, a probability is attack surface. Depth to 4.6 and 4.4. **Emerging.**
 8. **Decision models versus the alternatives**: Rao and Callison-Burch (arXiv:2609.29769): LLM
    judges cost 16 to 357 times as much and take 5 to 350 times as long, and decision models trail
    them significantly in at most 6 of 27 comparisons. Freyer et al. (arXiv:2610.38448): decision
    models 67.71% to 89.08% on MedQA, generative configurations 78.32% to 96.86%, so lower peak
    accuracy. Use decision models for high-volume, fixed-option judgments over one shared input;
-   use generation (2.2) for reasoning-heavy ones. Comparison to fine-tuned encoders and first-token
-   `logprobs` has no primary source yet: UNVERIFIED, researcher to find one or leave it out.
-   **Emerging.**
+   use generation (2.2) for reasoning-heavy ones. Homemade alternatives: System1-Arena scores 13 open
+   LLMs read at the answer token (softmax over each option's label log-probability); Narrow Decision
+   Models (Antunes et al., arXiv:2610.25553, 2026-10-18) trains small per-organization models (depth
+   to 8.3). **Emerging.**
 
 ## Mention-and-link
 
@@ -107,7 +113,8 @@ or legal deployment guidance beyond the vendor's own caution.
 ## Aliases (source for each)
 
 Decision models (Perplexity blog; Vercel AI Gateway docs, previously "evaluation models"); decision
-models and "Decider" (arXiv:2609.29769); Decisions API (OpenAI, Perplexity, Google); System One model
+models (arXiv:2609.29769); Decider, Perplexity's model family (Perplexity blog); typed decision
+model, TDM (arXiv:2609.31142); Decisions API (OpenAI, Perplexity, Google); System One model
 (TypeSafe; Microsoft's route is `.../systemone`); decision-scoring model (Microsoft card); "System 1
 models" (arXiv:2610.21244). No catalog home found in either Gulli book or the pre-2026 agentic guides
 checked.
@@ -117,7 +124,7 @@ checked.
 - Google AI Studio offers a no-cost API tier for `gemini-decision-1`; a reader can send a predicate
   and a choice and read the distribution.
 - Perplexity ships Apache-2.0 open weights (`pplx-decider-flash-v1.3`, 4B), but the card says the
-  repository needs a Hugging Face token: a weaker anchor, say so.
+  repository is gated and needs a Hugging Face token granted access: a weaker anchor, say so.
 
 ## Incidents
 
@@ -125,7 +132,8 @@ None found for decision models. Injection research is item 7.
 
 ## Named-idea candidate (author accepts or strikes)
 
-**Number without a distribution** (the adapter trap).
+**Label without a distribution** (the adapter trap; renamed from "Number without a distribution"
+to match what the fallback returns). Not used in the chapter as a coinage.
 
 ## Carrier mapping (Listing Studio)
 
@@ -154,7 +162,7 @@ labeled fixture. No SDK, no network; it builds and runs offline.
 ## Sources (opened)
 
 OpenAI Decisions create reference (`POST /v1/decisions`) developers.openai.com/api/reference/
-resources/decisions/methods/create · Google blog "Gemini Decisions API" (2026-11-11) blog.google/
+resources/decisions/methods/create · Google blog "Gemini Decisions API: Fast, calibrated multimodal decisions" (2026-11-11) blog.google/
 innovation-and-ai/technology/developers-tools/gemini-decisions-api/ · Microsoft Foundry card
 ai.azure.com/catalog/models/Microsoft-Decision-1 · Microsoft Tech Community "Introducing
 Microsoft-Decision-1" (2026-10-09) · TypeSafe docs docs.typesafe.ai · Perplexity API reference
@@ -164,7 +172,10 @@ ai-sdk.dev/docs/ai-sdk-core/decisions · Vercel AI Gateway Decision Fallbacks do
 "System1-Arena: Which Decisions Can Be Left to System 1?" (Chen et al., 2026-10-15) · arXiv:2609.37647
 "Evaluating and Benchmarking the System One Model Jev" (Deußer et al., 2026-09-29) · arXiv:2609.29769
 "Decision Models vs. LLMs as Rubric Judges: Cheaper, Faster, and Wrong in the Same Places" (Rao,
-Callison-Burch) · arXiv:2610.38448 "Benchmarking decision models against generative large language
+Callison-Burch, 2026-09-24) · arXiv:2609.31142 "JevAdvBench: A Benchmark and Black-Box Attacks for
+Reinforcement Learning for Calibrated Decisions Models" (Hu et al., 2026-09-25) · arXiv:2610.25553
+"Narrow Decision Models: A System-1 Architecture for Calibrated, Typed Decisions" (Antunes et al.,
+2026-10-18) · arXiv:2610.38448 "Benchmarking decision models against generative large language
 models on medical multiple-choice questions" (Freyer et al., 2026-10-28) · arXiv:2609.28613 "Decision
 Hijacking: Prompt Injection Attacks on Jev's Typed Probabilistic Decisions" (Wu, Lim, 2026-09-23) ·
 arXiv:1706.04599 (Guo et al., ICML 2017) · arXiv:2207.05221 (Kadavath et al., 2022).
@@ -236,7 +247,7 @@ Fact check:
 6. "4B model": fixed, "built on a 4B base model".
 7. "Publishes" open weights: softened to "lists".
 8. Microsoft card: softened to "its card text publishes no calibration metrics".
-9. Jev undefined: fixed, glossed as TypeSafe's System One decision model; the result is marked author-reported.
+9. Jev undefined: fixed, glossed as TypeSafe's System One decision model; the result is attributed to Deußer et al., the paper's authors (corrected post-draft: "as its authors report" read as Jev's makers).
 
 Cold read:
 
@@ -264,3 +275,23 @@ Second-engine draft review:
 13. Nav and section index: fixed.
 14. Opening thesis and context cost: fixed. The hook states the labeled-data condition; Gotcha 5 adds "send only the fields the question needs".
 15. Review residue and access prerequisites: fixed. Stage 1.5 wording made neutral; the Google tier marked "for prototyping". The SDK early-access note was not re-opened, so not added.
+
+## Second-engine review (post-draft)
+
+An independent review of the finished chapter, its code and this map. Each finding was checked against the primary source before it was folded in.
+
+1. Jev UNFAIR-ToS result attributed to "its authors": accepted-modified. The chapter now credits Deußer et al.; Fact check 9 above corrected. The paper's abstract page lists no affiliations, so "independent" is not asserted.
+2. Hook used Vercel's "not confidence in either outcome" as a calibration claim: accepted-modified. The hook now quotes Vercel's calibration sentence, and Gotcha 1 no longer repeats it.
+3. A blocking predicate "leaves the decision with code": accepted. Any branch gated on the answer is model-judged; code owns the threshold and the branch. Mental model revised.
+4. Answer-token readout and trained classifiers left out (Stage 1.6 ruling 5): accepted-modified. Primary sources found (arXiv:2610.21244, arXiv:2610.25553); one sentence and a link to 8.3 in the chapter, item 8 here.
+5. Multimodal inputs: accepted-modified. Only the Vercel and Google statements were verified, so only those are stated; item 1 here.
+6. Diagram combine wire joined only one outcome box: accepted. All three now feed the combine box.
+7. Large System-1 closed-loop scores unchecked: accepted. Table 2 figures added to item 6 and Gotcha 3. Table 2 counts 127 closed-loop environments, so the earlier 138 was dropped.
+8. Single-paper injection figure: accepted. JevAdvBench added to item 7 and Gotcha 4.
+9. Thesis and named-idea said "number" where the trap returns a label: accepted-modified. Thesis and candidate renamed here; the chapter opening was not restructured.
+10. `decide` accepts unnormalized maps and fails on an empty option set: accepted, routed to a code change with tests. Asymmetric bands and expected-value scoring rejected for the prose: the symmetric confidence threshold already gives a three-way band, and the weighted-average option for scores is already stated.
+11. Alias line: accepted. Self-alias removed, Decider attributed to Perplexity, typed decision model (TDM) added from arXiv:2609.31142. Author checklist item: the two sourced aliases are new.
+12. Footnote date and full Google title: accepted.
+13. Item 5 verdict split into Standard and Emerging: accepted.
+14. Map over budget, Part II index intro: index clause accepted; the map grew with the new sources, so its budget overage stands.
+15. Test fixture roles and the `calibrate` boundary wording: accepted, prose fixed and code routed to a code change. Hugging Face access wording: accepted-modified (gated repository, token with access). Google AI Studio playground: rejected, the post does not name one.

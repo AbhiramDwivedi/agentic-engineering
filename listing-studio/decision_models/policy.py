@@ -11,8 +11,10 @@ def decide(answer: Answer, question: Question, threshold: float = THRESHOLD) -> 
     """Return the chosen option, "abstain" (refused), or "escalate" (not sure enough)."""
     if answer.refused:
         return "abstain"
-    if not answer.probs or not all(0.0 <= p <= 1.0 for p in answer.probs.values()):
-        # No distribution, an empty one, or a malformed one carries no confidence.
+    if not question.options or not answer.probs or not all(
+            0.0 <= p <= 1.0 for p in answer.probs.values()
+        ) or abs(sum(answer.probs.values()) - 1.0) > 1e-6:
+        # No options, no distribution, or one that is malformed or does not sum to 1.
         return "escalate"
     best = max(question.options, key=lambda o: answer.probs.get(o, 0.0))
     return best if answer.probs.get(best, 0.0) >= threshold else "escalate"

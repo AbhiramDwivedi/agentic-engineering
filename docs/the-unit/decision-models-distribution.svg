@@ -126,7 +126,7 @@
 <rect class="code-box" x="684" y="277" width="84" height="28" rx="4"/><text class="mono-b txt" x="726" y="296" text-anchor="middle">false</text>
 
 <!-- combine in code -->
-<path class="wire" d="M726,305 L726,324 L540,324 L540,340" marker-end="url(#arw)"/>
+<path class="wire" d="M768,176 L780,176 M768,230 L780,230 M768,291 L780,291 M780,176 L780,324 L540,324 L540,340" marker-end="url(#arw)"/>
 <rect class="code-box" x="420" y="344" width="240" height="84" rx="6"/>
 <rect class="badge-code" x="432" y="354" width="18" height="16" rx="4"/><text class="badge-glyph-code" x="441" y="366" text-anchor="middle">{ }</text>
 <text class="card-t txt" x="458" y="366">your code combines</text>
