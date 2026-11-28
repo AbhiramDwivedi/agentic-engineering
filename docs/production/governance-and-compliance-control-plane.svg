@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 560" width="800" height="560" role="img" aria-labelledby="ttl desc">
 <title id="ttl">Governance as a control plane: four controls your code owns, read by every regime</title>
-<desc id="desc">A large rectangle labelled your code holds four numbered controls, each answering one question. Control 1, the inventory row, answers what the system is and how risky it is: owner, purpose, risk class, provider or deployer role, model, prompt and tools. Inside the same rectangle a rounded model box drafts a bunk-bed listing that carries a guardrail-height claim; that is the only decision the model makes. Its draft goes to control 3, the human override, a publish gate that holds the draft so a merchandiser can cut the claim before it goes live. Then control 4, the disclosure label, is rendered by code and reads "Written with AI, reviewed by a person." The gate writes control 2, the decision record, which answers who decided and with which model and prompt. It shows two lines: rec-000001, the listing agent's publish_listing with prompt listing-copy@v14 and an empty overridden_by, and rec-000002, the merchandiser's correction, which points back at rec-000001. The record is append-only by convention: a correction appends a new line and the original stays as written. The model never writes or sees the record. To the right, four regimes, the EU AI Act, the NIST AI RMF, ISO/IEC 42001 and consumer protection law, each receive an arrow from the control plane: they ask for evidence from the same four controls.</desc>
+<desc id="desc">A large rectangle labelled your code holds four numbered controls, each answering one question. Control 1, the inventory row, answers what the system is and how risky it is: owner, purpose, risk class, provider or deployer role, model, prompt and tools. Inside the same rectangle a rounded model box drafts a bunk-bed listing that carries a guardrail-height claim; that is the only decision the model makes. Its draft goes to control 3, the human override, a publish gate that holds the draft so a merchandiser can cut the claim before it goes live. Then control 4, the disclosure label, is rendered by code and reads "Written with AI, reviewed by a person." The gate writes control 2, the decision record, which answers who decided and with which model and prompt. It shows two lines: rec-000001, the listing agent's publish_listing with prompt listing-copy@v14 and an empty overridden_by, and rec-000002, the merchandiser's correction, which points back at rec-000001. The record is append-only by convention: a correction appends a new line and the original stays as written. The model never writes or sees the record. To the right, four regimes, the EU AI Act, the NIST AI RMF, ISO/IEC 42001 and consumer protection law, each receive an arrow from the control plane: they ask for evidence from these four controls.</desc>
 <style>
   text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   .h1 { font-size: 20px; font-weight: 700; }
@@ -50,7 +50,7 @@
 <defs><marker id="arw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk-wire" d="M0,0 L10,5 L0,10 z"/></marker></defs>
 <rect class="page-bg" x="0.5" y="0.5" width="799" height="559" rx="8"/>
 
-<text class="h1 txt" x="24" y="36">Four controls your code owns. Every regime reads from them.</text>
+<text class="h1 txt" x="24" y="36">Four controls your code owns. Regimes draw evidence from them.</text>
 <text class="h2 txt-mute" x="24" y="58">The model drafts the copy. Code holds the answers to the four questions an outside party asks.</text>
 
 <!-- The control plane -->
@@ -97,22 +97,24 @@
 <text class="sub txt-model" x="44" y="314">model never writes or sees it</text>
 
 <!-- 2 Decision record -->
-<rect class="code-box" x="36" y="328" width="520" height="150"/>
+<rect class="code-box" x="36" y="328" width="520" height="172"/>
 <circle class="badge" cx="56" cy="348" r="10"/><text class="num badge-t" x="56" y="352.5" text-anchor="middle">2</text>
 <text class="card-t txt" x="74" y="353">Decision record</text>
 <text class="q txt-code" x="190" y="353">Who decided, with which model and prompt?</text>
 <line class="rule" x1="52" y1="366" x2="540" y2="366"/>
-<text class="mono txt" x="52" y="384">rec-000001  listing-agent  publish_listing</text>
-<text class="mono txt-mute" x="132" y="400">model · prompt listing-copy@v14 · overridden_by —</text>
-<text class="mono txt" x="52" y="420">rec-000002  merchandiser  corrects rec-000001</text>
-<text class="mono txt-mute" x="132" y="436">overridden_by merchandiser</text>
-<line class="rule" x1="52" y1="448" x2="540" y2="448"/>
-<text class="sub txt-mute" x="52" y="466">Append-only by convention: a correction is a new line; the original stays.</text>
+<text class="mono txt" x="52" y="384">rec-000001  listing-agent  proposed  listing:bunk-bed-0417</text>
+<text class="mono txt-mute" x="132" y="398">model · prompt listing-copy@v14 · output_ref draft-a1</text>
+<text class="mono txt" x="52" y="416">rec-000002  merchandiser  approved  corrects rec-000001</text>
+<text class="mono txt-mute" x="132" y="430">overridden_by merchandiser · output_ref draft-a2</text>
+<text class="mono txt" x="52" y="448">rec-000003  publisher  executed  outcome_of rec-000002</text>
+<text class="mono txt-mute" x="132" y="462">listing-copy@v14 · listing:bunk-bed-0417</text>
+<line class="rule" x1="52" y1="474" x2="540" y2="474"/>
+<text class="sub txt-mute" x="52" y="490">Append-only by convention: a correction is a new line; the original stays.</text>
 
 <!-- Regimes -->
 <text class="tag-lbl txt-mute" x="600" y="98">THE REGIMES ASK</text>
 <text class="sub txt-mute" x="600" y="116">for evidence from</text>
-<text class="sub txt-mute" x="600" y="131">the same four controls</text>
+<text class="sub txt-mute" x="600" y="131">these four controls</text>
 
 <rect class="data-box" x="600" y="146" width="180" height="62" rx="4"/>
 <text class="card-t txt" x="612" y="170">EU AI Act</text>
