@@ -23,8 +23,12 @@ def compare(clients: dict[str, Client], cases: list[Case]) -> dict[str, float]:
     return {model: score(client, cases) for model, client in clients.items()}
 
 
-def choose(scores: dict[str, float], current: str) -> str:
-    """Swap only when a candidate beats the current model on the eval."""
-    best = max(scores, key=scores.get)
-    return best if scores[best] > scores[current] else current
+def choose(
+    scores: dict[str, float], costs: dict[str, float], current: str | None, bar: float
+) -> str | None:
+    """Cheapest model that clears the step's bar; the current model wins a cost tie."""
+    passing = [m for m in scores if scores[m] >= bar]
+    if not passing:
+        return None  # nothing qualifies: no promotion, a person decides
+    return min(passing, key=lambda m: (costs[m], m != current))
 # --8<-- [end:model-compare]

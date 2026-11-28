@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600" role="img" aria-labelledby="ttl desc">
-<title id="ttl">Model per step: each step reads its own row, and only a strictly better eval score changes a row</title>
-<desc id="desc">Four steps of the Listing Studio pipeline, categorize, write copy, price and polish, each look up their own row in one configuration table, the only place a model ID lives. Categorize and price read openai:gpt-6.2-sol; write copy and polish read anthropic:claude-sonnet-5-5. Below, an eval for the categorize step. A successor shipping, or a retirement notice arriving, starts it. Three cases with known answers, a sit-stand desk, a bunk bed and a phone case, run through the current model A and a candidate C. If they tie, three of three each, the table keeps A, because a tie is not a win. If A scores two of three and C scores three of three, C wins strictly and is written into the categorize row of the table. Every shape is a rectangle: the table, the cases, the comparison and the swap are all your code. The scores are the chapter's three toy cases and say nothing about any real model.</desc>
+<title id="ttl">Model per step: each step reads its own row, and only an eval that clears the bar at a lower cost changes a row</title>
+<desc id="desc">Four steps of the Listing Studio pipeline, categorize, write copy, price and polish, each look up their own row in one configuration table, the only place a model ID lives. Categorize and price read openai:gpt-6.2-sol; write copy and polish read anthropic:claude-sonnet-5-5. Below, an eval for the categorize step. A successor shipping, or a retirement notice arriving, starts it. Three cases with known answers, a sit-stand desk, a bunk bed and a phone case, run through the current model A and a candidate C. If A and C both score three of three at 4 units each, the table keeps A, because a cost tie keeps the current model. If C scores three of three at 2 units against A's 4, C is cheaper and is written into the categorize row of the table. Every shape is a rectangle: the table, the cases, the comparison and the swap are all your code. The scores and costs are the chapter's toy cases and say nothing about any real model.</desc>
 <style>
   text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   .h1 { font-size: 21px; font-weight: 700; }
@@ -55,7 +55,7 @@
 <rect class="page-bg" x="0.5" y="0.5" width="799" height="599" rx="8"/>
 
 <text class="h1 txt" x="40" y="40">One model per step, and only an eval may change it.</text>
-<text class="h2 txt-mute" x="40" y="63">Each step reads its own row. A candidate takes a row only by beating the current model on that step's cases.</text>
+<text class="h2 txt-mute" x="40" y="63">Each step reads its own row. A candidate takes a row only by clearing the bar on that step's cases at a lower cost.</text>
 
 <!-- Pipeline -->
 <text class="tag-lbl txt-mute" x="40" y="92">PIPELINE · FOUR OF THE NINE STEPS</text>
@@ -99,8 +99,6 @@
 <text class="tag-lbl txt-mute" x="40" y="314">EVAL · THE CATEGORIZE STEP</text>
 <circle class="pass" cx="566" cy="310" r="5"/>
 <text class="note txt-mute" x="576" y="314">case passed</text>
-<circle class="fail" cx="666" cy="310" r="5"/>
-<text class="note txt-mute" x="676" y="314">case failed</text>
 
 <rect class="data-box" x="40" y="340" width="160" height="66" rx="6"/>
 <text class="card-t txt" x="52" y="362">Starts the run</text>
@@ -123,31 +121,31 @@
 
 <!-- Lane 1: tie -->
 <rect class="lane" x="420" y="330" width="360" height="86" rx="6"/>
-<text class="card-t txt" x="434" y="350">If they tie</text>
+<text class="card-t txt" x="434" y="350">If they cost the same</text>
 <text class="sub txt" x="434" y="376">current A</text>
-<circle class="pass" cx="524" cy="372" r="6"/><circle class="pass" cx="542" cy="372" r="6"/><circle class="pass" cx="560" cy="372" r="6"/>
-<text class="score txt" x="576" y="377">3/3</text>
+<circle class="pass" cx="510" cy="372" r="5"/><circle class="pass" cx="526" cy="372" r="5"/><circle class="pass" cx="542" cy="372" r="5"/>
+<text class="score txt" x="554" y="377">3/3</text><text class="note txt-mute" x="588" y="377">4 units</text>
 <text class="sub txt" x="434" y="402">candidate C</text>
-<circle class="pass" cx="524" cy="398" r="6"/><circle class="pass" cx="542" cy="398" r="6"/><circle class="pass" cx="560" cy="398" r="6"/>
-<text class="score txt" x="576" y="403">3/3</text>
-<rect class="code-box" x="624" y="350" width="146" height="54" rx="6"/>
-<text class="card-t txt" x="636" y="372">keep A</text>
-<text class="sub txt-mute" x="636" y="391">a tie is not a win</text>
+<circle class="pass" cx="510" cy="398" r="5"/><circle class="pass" cx="526" cy="398" r="5"/><circle class="pass" cx="542" cy="398" r="5"/>
+<text class="score txt" x="554" y="403">3/3</text><text class="note txt-mute" x="588" y="403">4 units</text>
+<rect class="code-box" x="632" y="350" width="138" height="54" rx="6"/>
+<text class="card-t txt" x="644" y="372">keep A</text>
+<text class="sub txt-mute" x="644" y="391">a cost tie keeps the current model</text>
 
 <!-- Lane 2: strict win -->
 <rect class="lane" x="420" y="430" width="360" height="86" rx="6"/>
-<text class="card-t txt" x="434" y="450">If the candidate wins</text>
+<text class="card-t txt" x="434" y="450">If the candidate is cheaper</text>
 <text class="sub txt" x="434" y="476">current A</text>
-<circle class="pass" cx="524" cy="472" r="6"/><circle class="pass" cx="542" cy="472" r="6"/><circle class="fail" cx="560" cy="472" r="6"/>
-<text class="score txt" x="576" y="477">2/3</text>
+<circle class="pass" cx="510" cy="472" r="5"/><circle class="pass" cx="526" cy="472" r="5"/><circle class="pass" cx="542" cy="472" r="5"/>
+<text class="score txt" x="554" y="477">3/3</text><text class="note txt-mute" x="588" y="477">4 units</text>
 <text class="sub txt" x="434" y="502">candidate C</text>
-<circle class="pass" cx="524" cy="498" r="6"/><circle class="pass" cx="542" cy="498" r="6"/><circle class="pass" cx="560" cy="498" r="6"/>
-<text class="score txt" x="576" y="503">3/3</text>
-<rect class="code-box" x="624" y="450" width="146" height="54" rx="6"/>
-<text class="card-t txt" x="636" y="472">write C</text>
-<text class="sub txt-mute" x="636" y="491">into categorize's row</text>
+<circle class="pass" cx="510" cy="498" r="5"/><circle class="pass" cx="526" cy="498" r="5"/><circle class="pass" cx="542" cy="498" r="5"/>
+<text class="score txt" x="554" y="503">3/3</text><text class="note txt-mute" x="588" y="503">2 units</text>
+<rect class="code-box" x="632" y="450" width="138" height="54" rx="6"/>
+<text class="card-t txt" x="644" y="472">write C</text>
+<text class="sub txt-mute" x="644" y="491">into categorize's row</text>
 <path class="win" d="M770,477 H790 V292 H120 V232" marker-end="url(#arw-win)"/>
 
 <text class="sub txt-mute" x="40" y="562">Every shape is a rectangle: the table, the cases, the comparison and the swap are your code.</text>
-<text class="note txt-mute" x="40" y="582">Scores are the chapter's three toy cases. They say nothing about any real model.</text>
+<text class="note txt-mute" x="40" y="582">Scores and costs are the chapter's toy cases. They say nothing about any real model.</text>
 </svg>

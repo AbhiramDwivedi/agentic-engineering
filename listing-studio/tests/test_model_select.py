@@ -34,10 +34,36 @@ def test_compare_scores_every_model():
     assert compare(clients, CASES) == {"a": 1.0, "b": pytest.approx(1 / 3)}
 
 
-def test_swap_only_when_candidate_beats_current():
-    assert choose({"cur": 2 / 3, "new": 1.0}, "cur") == "new"
-    assert choose({"cur": 1.0, "new": 1.0}, "cur") == "cur"  # tie keeps current
-    assert choose({"cur": 1.0, "new": 2 / 3}, "cur") == "cur"
+def test_trace_failing_cheap_model_loses_to_current():
+    assert choose({"A": 1.0, "B": 1 / 3}, {"A": 4, "B": 1}, "A", 1.0) == "A"
+
+
+def test_cheaper_qualifier_wins():
+    assert choose({"A": 1.0, "C": 1.0}, {"A": 4, "C": 2}, "A", 1.0) == "C"
+
+
+def test_cost_tie_keeps_current():
+    assert choose({"A": 1.0, "C": 1.0}, {"A": 4, "C": 4}, "A", 1.0) == "A"
+
+
+def test_pricier_higher_scorer_loses_when_cheaper_clears():
+    assert choose({"A": 0.9, "C": 1.0}, {"A": 1, "C": 3}, "A", 0.9) == "A"
+
+
+def test_upgrade_by_raising_the_bar():
+    assert choose({"A": 0.9, "C": 1.0}, {"A": 1, "C": 3}, "A", 1.0) == "C"
+
+
+def test_nothing_qualifies_returns_none():
+    assert choose({"A": 0.2, "C": 0.3}, {"A": 1, "C": 1}, "A", 0.9) is None
+
+
+def test_retirement_drops_current_from_scores():
+    assert choose({"C": 1.0, "D": 1.0}, {"C": 3, "D": 2}, "A", 1.0) == "D"
+
+
+def test_first_pick_with_no_current():
+    assert choose({"A": 1.0, "C": 1.0}, {"A": 4, "C": 2}, None, 1.0) == "C"
 
 
 @pytest.mark.parametrize(
