@@ -67,3 +67,42 @@ def test_scripted_model_truncates_over_cap():
 def test_illustration_files_compile():
     for f in ("effort_langgraph.py", "effort_responses.py", "effort_example.py"):
         py_compile.compile(os.path.join(PKG, f), doraise=True)
+
+
+def test_both_cases_are_compliance_inputs():
+    assert all(c.prompt.startswith("Which compliance notice") for c in CASES)
+
+
+def _langgraph_model_fn(monkeypatch, response_metadata):
+    import sys
+    import types
+
+    class FakeMsg:
+        text = "prop-65"
+        usage_metadata = {"output_tokens": 120, "output_token_details": {"reasoning": 100}}
+
+    FakeMsg.response_metadata = response_metadata
+    fake_llm = types.SimpleNamespace(invoke=lambda prompt: FakeMsg())
+    pkg = types.ModuleType("langchain")
+    mod = types.ModuleType("langchain.chat_models")
+    mod.init_chat_model = lambda *a, **k: fake_llm
+    pkg.chat_models = mod
+    monkeypatch.setitem(sys.modules, "langchain", pkg)
+    monkeypatch.setitem(sys.modules, "langchain.chat_models", mod)
+    sys.modules.pop("reasoning_budget.effort_langgraph", None)
+    from reasoning_budget.effort_langgraph import model_fn
+
+    return model_fn(CASES[1], "high", 5000)
+
+
+def test_langgraph_adapter_grades_truncation_as_failure(monkeypatch):
+    for meta, text in (
+        ({"finish_reason": "length"}, ""),
+        ({"status": "incomplete"}, ""),
+        ({"finish_reason": "stop"}, "prop-65"),
+    ):
+        reply = _langgraph_model_fn(monkeypatch, meta)
+        assert reply.text == text
+        assert (reply.visible_tokens, reply.thinking_tokens) == (20, 100)
+    sys_modules_cleanup = __import__("sys").modules
+    sys_modules_cleanup.pop("reasoning_budget.effort_langgraph", None)

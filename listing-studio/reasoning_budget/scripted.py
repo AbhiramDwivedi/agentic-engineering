@@ -6,11 +6,14 @@ from .sweep import Case, ModelReply
 
 # --8<-- [start:sweep-cases]
 CASES = [
-    # Trivial: the category is in the title.
+    # Trivial: nothing in the materials list needs a notice.
     Case(
         id="NV-PHONECASE-01",
-        prompt="Store category for: 'Clear slim phone case, shock-absorbing corners'.",
-        expected="phone-accessories",
+        prompt=(
+            "Which compliance notice does this need? Clear slim phone case; "
+            "materials: polycarbonate shell, TPU corners."
+        ),
+        expected="none-needed",
     ),
     # Multi-step: the warning has to be worked out from the materials list.
     Case(
@@ -31,10 +34,10 @@ def exact_match(case: Case, text: str) -> bool:
 # (case id, level) -> (answer, thinking tokens). The script makes the trivial
 # case get worse at "high" (overthinking) and the hard case need "medium".
 _SCRIPT = {
-    ("NV-PHONECASE-01", "none"): ("phone-accessories", 0),
-    ("NV-PHONECASE-01", "low"): ("phone-accessories", 200),
-    ("NV-PHONECASE-01", "medium"): ("phone-accessories", 900),
-    ("NV-PHONECASE-01", "high"): ("cases", 2400),
+    ("NV-PHONECASE-01", "none"): ("none-needed", 0),
+    ("NV-PHONECASE-01", "low"): ("none-needed", 200),
+    ("NV-PHONECASE-01", "medium"): ("none-needed", 900),
+    ("NV-PHONECASE-01", "high"): ("prop-65", 2400),
     ("NV-ALDSWORTH-DM", "none"): ("none-needed", 0),
     ("NV-ALDSWORTH-DM", "low"): ("none-needed", 400),
     ("NV-ALDSWORTH-DM", "medium"): ("prop-65", 1200),

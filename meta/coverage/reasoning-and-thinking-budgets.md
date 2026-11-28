@@ -4,9 +4,9 @@
 >
 > **Budget:** standard pattern, ~2,000-2,800 prose words. It deflates explicit CoT prompting and still has to make the effort dial, thinking across turns, and the sweep work.
 >
-> **Litmus (split):** thinking itself is a model capability (a feature, like 2.2). Setting the effort dial, capping output tokens and N-sample voting are your code deciding. Tree-of-Thoughts-style search is the model deciding, in the harness (3.6).
+> **Litmus (split):** how much to think, and under adaptive thinking whether to think at all, is the model deciding. Setting the effort dial, capping output tokens and N-sample voting are your code deciding. In Tree-of-Thoughts-style search the model proposes and scores branches and your code owns the search loop (3.6).
 >
-> Sweep angles run: vendor docs (Anthropic, OpenAI, Google), academic, skeptical read, alias sweep, security, everyday-engineer traps. No primary postmortems found. Review and trim **Must-cover**; that sets scope.
+> No primary postmortems found.
 
 ## The mental model
 
@@ -18,13 +18,13 @@ Ranked. `[+]` = gap in the stub.
 
 1. **CoT, self-consistency, ToT: which were absorbed** `[+]`
    - Wei et al. (arXiv:2201.11903), Kojima et al. (2205.11916), self-consistency (Wang et al., 2203.11171), Tree of Thoughts (Yao et al., 2305.10601).
-   - Verdict: explicit CoT prompting is absorbed into reasoning models. Meincke et al. (2506.07142) find only marginal accuracy gain on reasoning models for far more time and tokens, and on non-reasoning models a small gain with less consistent answers. Sprague et al. (2409.12183): CoT helps mainly on math and symbolic tasks. Self-consistency survives as harness code (N samples plus a vote), which is 3.3 voting parallelization; contrast 3.4 (sequential critique) and 3.5 (distinct personas). ToT survives as search you build (3.6). *Skip it:* readers prepend "think step by step" and pay twice. **Established** (CoT on non-reasoning models, math and symbolic); **Superseded** (explicit CoT on reasoning models); **Emerging** (ToT outside research).
+   - Verdict: explicit CoT prompting is absorbed into reasoning models. Meincke et al. (2506.07142) find only marginal accuracy gain on reasoning models for far more time and tokens, and on non-reasoning models a small gain with less consistent answers. Sprague et al. (2409.12183): CoT helps mainly on math and symbolic tasks. Self-consistency survives as harness code (N samples plus a vote), which is 3.3 voting parallelization; contrast 3.4 (sequential critique) and 3.5 (distinct personas). ToT survives as search you build (3.6). *Skip it:* readers prepend "think step by step" and pay twice. **Established** (CoT on non-reasoning models, math and symbolic; explicit CoT on reasoning models is redundant, stated in prose); **Emerging** (ToT outside research).
 2. **Why it works: test-time compute** `[+]` . OpenAI "Learning to Reason with LLMs" (Sept 2024) launched the hidden-CoT paradigm; Snell et al. (2408.03314): inference compute can beat a bigger model, by difficulty; DeepSeek-R1 (2501.12948): RL on verifiable rewards; s1 (Muennighoff et al., 2501.19393): "budget forcing" controls thinking length at inference. One paragraph. **Established.**
-3. **The dial, as portable mechanics** `[+]` . Token budget versus named effort level; model-decides-whether-to-think (adaptive) versus always-on; reasoning billed as output and counted against the cap (a low cap can end with no visible text); summary returned but full thinking billed; sampling parameters restricted (Anthropic returns 400 on non-default `temperature`, `top_p`, `top_k` on current models); changing effort or budget invalidates cache breakpoints, except where the provider offers per-message effort. Provider tabs carry wire shapes only: Anthropic `thinking: {type: "adaptive"}` plus `output_config.effort` (manual `budget_tokens` is 400 on 4.7 and later); OpenAI Responses `reasoning.effort`, `max_output_tokens`, `output_tokens_details.reasoning_tokens` (Chat Completions differs: `max_completion_tokens`, `completion_tokens_details`); Google `thinkingLevel` on current models (an older token budget is not documented on the cited page; recheck what each Gemini generation rejects). Effort is "a behavioral signal, not a strict token budget" and covers tool calls and text too. No per-model bound tables; they rot. *Skip it:* a model upgrade silently changes spend or breaks the request. **Established** (the dial); **Emerging** (the API surface, which changed inside a year).
-4. **Thinking across tool turns** `[+]` . Interleaved thinking: reasoning between tool calls inside one turn. Anthropic adaptive mode does it automatically; the beta header `interleaved-thinking-2025-05-14` is manual-mode only and Opus 4.6 manual has none. OpenAI and Gemini need reasoning items or thought signatures returned. Thinking blocks must come back complete and unmodified, including `redacted_thinking` (filtering on `type == "thinking"` silently drops them). Retention differs by model: newer Claude models keep prior thinking in context and bill it as input, older ones strip it, so context grows (link 5.4). Forced `tool_choice` is rejected in manual mode; adaptive allows it on most models, with exceptions. Inner loop is 2.5; this chapter owns what thinking changes inside it. **Emerging** (the surface changed on all three vendors within a year).
-5. **When reasoning hurts** `[+]` . Overthinking on trivial inputs (Chen et al., 2412.21187); inverse scaling in test-time compute (Gema et al., 2507.14417); CoT hurting where deliberation hurts humans (Liu et al., 2410.21333); Anthropic notes `max` effort can overthink structured output. Adversarial overthinking: OverThink (Kumar et al., 2502.02542) injects decoy tasks into retrieved context and inflates reasoning tokens 12x to 46x on text datasets; this is unbounded consumption (OWASP LLM10:2025), so cap effort and tokens on steps that read untrusted input. Practical costs: first-token latency, cap exhausted by thinking, cache invalidation. Do not freeze rates. **Established** (the failure); **Emerging** (predicting it).
+3. **The dial, as portable mechanics** `[+]` . Token budget versus named effort level; model-decides-whether-to-think (adaptive) versus always-on; reasoning billed as output and counted against the cap (a low cap can end with no visible text); summary returned but full thinking billed; sampling parameters restricted (Anthropic returns 400 on non-default `temperature`, `top_p`, `top_k` on current models, and on any value on every model from API version `2026-10-21`); changing effort or budget invalidates cache breakpoints, except where the provider offers per-message effort. Provider tabs carry wire shapes only: Anthropic `thinking: {type: "adaptive"}` plus `output_config.effort` (manual `budget_tokens` is legacy); OpenAI Responses `reasoning.effort`, `max_output_tokens`, `output_tokens_details.reasoning_tokens`; Google `thinking_level` (the cited page documents only the level, plus thought signatures). Effort is "a behavioral signal, not a strict token budget" and covers tool calls and text too. *Skip it:* a model upgrade silently changes spend or breaks the request. **Established** (the dial); **Emerging** (the API surface, which changed inside a year).
+4. **Thinking across tool turns** `[+]` . Interleaved thinking: reasoning between tool calls inside one turn. Anthropic adaptive mode does it automatically. OpenAI and Gemini need reasoning items or thought signatures returned. Thinking blocks must come back complete and unmodified, including `redacted_thinking` (filtering on `type == "thinking"` silently drops them). Retention differs by model: newer Claude models keep prior thinking in context and bill it as input, older ones strip it, so context grows (link 5.4); Anthropic says not to prune blocks by hand and to override the default with context editing. Forced `tool_choice` is rejected in manual mode; adaptive allows it on most models, with exceptions. **Emerging** (the surface changed on all three vendors within a year).
+5. **When reasoning hurts** `[+]` . Overthinking on trivial inputs (Chen et al., 2412.21187); inverse scaling in test-time compute (Gema et al., 2507.14417); CoT hurting where deliberation hurts humans (Liu et al., 2410.21333); Anthropic notes `max` effort can overthink structured output. Adversarial overthinking: OverThink (Kumar et al., 2502.02542) injects decoy tasks into retrieved context and inflates reasoning tokens 12x to 46x on text datasets; this is unbounded consumption (OWASP LLM10:2025), so cap effort and tokens on steps that read untrusted input. **Established** (the failure); **Emerging** (predicting it).
 6. **CoT faithfulness** `[+]` . Turpin (2305.04388), Lanham (2307.13702), Chen at Anthropic (2505.05410): stated reasoning can omit what drove the answer. Korbak et al. (2507.11473): monitoring it is "a new and fragile opportunity." Do not show thinking as justification, audit on it alone or guardrail on it (4.4, 4.3). **Contested** (as oversight); **Established** (not faithful by default).
-7. **Measure whether it helps** `[+]` . Effort sweep: same cases, same grader, each level, with the no-thinking baseline. Record quality, output and thinking tokens, latency p50/p95, cost; pick the cheapest level where quality holds within error. Run repeats (4.2 owns the discipline). Starting-effort table capped at three or four rows, labelled a starting point your sweep overwrites. **Established** (the practice).
+7. **Measure whether it helps** `[+]` . Effort sweep: same cases, same grader, each level, with the no-thinking baseline. Record quality, output and thinking tokens and cost (the companion sweep omits latency for brevity; the chapter tells readers to add p50/p95); pick the cheapest level where quality holds within error. Run repeats (4.2 owns the discipline). Starting-effort table, three or four rows, a starting point the sweep overwrites. **Established** (the practice).
 
 ## Mention-and-link
 
@@ -42,23 +42,22 @@ Training reasoning models (cite R1, 8.3); SDK minutiae and per-model effort tabl
 
 - **Standard:** reasoning tokens billed and capped as output.
 - **Established:** CoT on non-reasoning models; the dial as a cost decision; test-time compute; overthinking; the sweep.
-- **Superseded:** explicit CoT prompting on reasoning models.
 - **Emerging:** ToT-style search in production; per-request routing; predicting overthinking; interleaved thinking across tools; the API surface.
-- **Contested:** CoT as oversight signal; "reasoning models truly reason" (Shojaee et al., 2506.06941, reports collapse past a complexity threshold; Lawsen, 2506.09250, attributes much of it to output-token limits and unsolvable instances, so report it as contested, with both).
+- **Contested:** CoT as oversight signal. The "reasoning models truly reason" dispute (Shojaee et al., 2506.06941; Lawsen, 2506.09250) was cut from the chapter for budget and scope (Reconcile 16).
 
-Proposed chapter verdict: **Established**, with a "Last reviewed" line. The stub's "largely absorbed" is right for CoT and wrong for the budget, the live decision.
+Proposed chapter verdict: **Established** (the dial and the sweep), with Emerging (thinking across tool calls) and Contested (reasoning as oversight) named in the lens line, plus a "Last reviewed" line. The stub's "largely absorbed" is right for CoT and wrong for the budget, the live decision.
 
 ## Aliases
 
 - reasoning techniques (Gulli, *Agentic Design Patterns*, 2025, Ch. 17), chain-of-thought (Wei), zero-shot CoT (Kojima), hidden CoT.
-- extended thinking, adaptive thinking, thinking budget, `budget_tokens` (Anthropic); reasoning effort (OpenAI, Anthropic `effort`); thinking level (Google); `/effort` and `ultrathink` in Claude Code (verify in its docs).
+- extended thinking, adaptive thinking, thinking budget, `budget_tokens` (Anthropic); reasoning effort (OpenAI, Anthropic `effort`); thinking level (Google); effort controls (Gulli & Nawalgaria, *Building AI Agents*, 2026, checked).
 - test-time compute, inference-time scaling (Snell), budget forcing (s1).
 - self-consistency (Wang), Tree of Thoughts (Yao), interleaved thinking (Anthropic).
 - Wire-level only, not chapter synonyms: reasoning items, thought signatures.
 
 ## Reader-verifiable anchors
 
-1. In Claude Code, run the documented effort command or setting and watch the change on a single prompt (verify the exact command in Claude Code docs before drafting).
+1. Claude Code's effort command: not verified against its docs, so not used in the chapter (Stage 1.6 ruling 5).
 2. Read the per-provider usage field on one request: Anthropic `usage.output_tokens_details.thinking_tokens` (documented on the Extended thinking page), OpenAI `output_tokens_details.reasoning_tokens`, Google `thoughtsTokenCount`; a low OpenAI `max_output_tokens` gives `status: incomplete`.
 
 ## Incidents
@@ -67,11 +66,11 @@ None found; vendor-documented traps (cap exhausted, incomplete responses, cache 
 
 ## Named-idea candidates
 
-- **The reasoning bill**: thinking tokens are output tokens, so every effort level is an invoice line before it is a quality setting. Ours, not canon; optional. "Sweep, don't default" stays as prose advice in item 7.
+- None. "The reasoning bill" ships as plain wording only (Stage 1.6 ruling 4).
 
 ## Carrier
 
-Listing Studio, concept first. High effort where steps are multi-step and costly to get wrong: the Repricer, or the Aldsworth desk's compliance step. Low or none where volume and latency rule: Merchant helpdesk intake, or step 3 (categorize). The phone case (`NV-PHONECASE-01`) shows overthinking on a trivial input. A three-level sweep shows the dial; no numbers unless run. No production claims.
+Listing Studio, concept first. High effort where steps are multi-step and costly to get wrong: the Repricer, or the Aldsworth desk's compliance-notice check (the launch-insert part of step 7). Low or none where volume and latency rule: Merchant helpdesk intake, or step 3 (categorize). The phone case (`NV-PHONECASE-01`) shows overthinking on a trivial input. A three-level sweep shows the dial; no numbers unless run. No production claims.
 
 ## Code seam
 
@@ -79,9 +78,9 @@ New package `listing-studio/reasoning_budget`: an offline effort sweep over a st
 
 ## Sources
 
-Vendor (fetched 2026-11-28): Anthropic Thinking and Extended thinking (platform.claude.com/docs/en/build-with-claude/thinking, .../extended-thinking), Effort; OpenAI Reasoning models (developers.openai.com/api/docs/guides/reasoning); Google Gemini thinking (confirm canonical URL, ai.google.dev/gemini-api/docs/thinking versus aistudio.google.com/docs/thinking). OpenAI, "Learning to Reason with LLMs" (Sept 2024).
+Vendor (fetched 2026-11-28): Anthropic Thinking and Extended thinking (platform.claude.com/docs/en/build-with-claude/thinking, .../extended-thinking), Effort; OpenAI Reasoning models (developers.openai.com/api/docs/guides/reasoning); Google Gemini thinking (aistudio.google.com/docs/thinking; ai.google.dev/gemini-api/docs/thinking 301-redirects there, so it is canonical). OpenAI, "Learning to Reason with LLMs" (Sept 2024).
 
-Papers (arXiv metadata checked 2026-11-28; venues to add at draft): Wei 2201.11903; Kojima 2205.11916; Wang 2203.11171; Yao 2305.10601; Snell 2408.03314; DeepSeek-AI 2501.12948; Muennighoff 2501.19393; Turpin 2305.04388; Lanham 2307.13702; Chen Y. 2505.05410; Korbak 2507.11473; Chen X. 2412.21187; Gema 2507.14417; Liu 2410.21333; Sprague 2409.12183; Meincke, Mollick, Mollick, Shapiro 2506.07142 (abstract read); Kumar et al. 2502.02542 (abstract read); Shojaee 2506.06941; Lawsen 2506.09250 (abstract read).
+Papers (arXiv metadata checked 2026-11-28; venues added in the chapter where the arXiv record states one): Wei 2201.11903; Kojima 2205.11916; Wang 2203.11171; Yao 2305.10601; Snell 2408.03314; DeepSeek-AI 2501.12948; Muennighoff 2501.19393; Turpin 2305.04388; Lanham 2307.13702; Chen Y. 2505.05410; Korbak 2507.11473; Chen X. 2412.21187; Gema 2507.14417; Liu 2410.21333; Sprague 2409.12183; Meincke, Mollick, Mollick, Shapiro 2506.07142 (abstract read); Kumar et al. 2502.02542 (abstract read); Shojaee 2506.06941; Lawsen 2506.09250 (abstract read).
 
 > **Verify before quoting:** every per-model default, range and deprecation is volatile; re-open before shipping. Papers not marked "abstract read" were checked at metadata level only; the fact-checker must open each.
 
@@ -93,7 +92,7 @@ Papers (arXiv metadata checked 2026-11-28; venues to add at draft): Wei 2201.119
 
 ## Map review (Stage 1.5)
 
-Reviewer: Gemini. 17 findings.
+Reviewer: an independent second engine. 17 findings.
 
 1. Thesis and budget: accepted, added (thesis reworded, not verbatim).
 2. Litmus split: accepted-modified, kept as a split verdict, shortened.
@@ -155,3 +154,25 @@ QA and second-engine findings:
 22. Pointer to whole-run budgets: deferred to a later chapter.
 23. Tree-of-thoughts search attribution: fixed. The search loop is attributed to code.
 24. Map wording on a scope trim and the `thinking_tokens` anchor: fixed in this map.
+
+## Second-engine review (post-draft)
+
+Independent review of the finished chapter, code and map: 17 findings. 5 accepted, 8 accepted-modified, 4 rejected.
+
+1. LangGraph tab skips the truncation check the prose promises: accepted. The wrapper exposes `finish_reason == "length"` (Chat Completions path) or `status == "incomplete"` (Responses path) in `response_metadata`; code fix and test scheduled, tab re-synced with it.
+2. The sweep mixes a taxonomy case and a compliance case: accepted-modified. Both cases become inputs to the compliance-notice step (the phone case needs none); the scripted numbers stay the same, so the trace figures and the diagram do not change. Code, callout, trace steps 1 and 4 and the "one step sees both kinds of input" sentence move together.
+3. Sampling-parameter 400 understated: accepted-modified. The Thinking page says non-default values fail on current models and, from API version `2026-10-21`, any value fails on every model. Both clauses now in chapter and map.
+4. Attention cost and clearing old thinking: accepted-modified. Added that retained thinking can be cleared with context editing. Rejected the advice to strip blocks by hand (Anthropic's page says not to) and the attention-degradation claim (no primary source opened).
+5. Dropped seam pointers, latency, o1 launch post: accepted-modified. Plain-text pointer to 4.6 added to the overthinking-attack gotcha; map item 7 aligned to the chapter, which tells readers to add p50/p95. Pointers to 2.6, 6.3 and 8.2 and the o1 launch post cut for the word ceiling; the post was never opened (Stage 1.6 ruling 5).
+6. Litmus contradictions: accepted-modified. Map litmus line now matches the chapter and diagram (the model decides how much to think; code owns the ToT search loop). Chapter and diagram unchanged; they already agreed.
+7. Non-standard "Superseded" tier and unsplit verdict: accepted. Tier removed from the map; the lens line names Established, Emerging and Contested separately; the Shojaee/Lawsen entry records the cut.
+8. Thesis and opening: rejected. The opening is a provocation (a famous prompt that now buys little and is billed in full); the accuracy cost is argued in the third paragraph and Gotcha 2. "As low as its kind of work allows" is deliberate (Reconcile 4). The proposed "never a safe default" overclaims.
+9. Venues missing: accepted-modified. Venues added where the arXiv record states one (Kojima, Wang, Yao, Turpin, Sprague, DeepSeek-R1, Gema); preprint labels added to Meincke, Lanham, Chen Y. and Korbak. Venues for Wei, Snell, s1, Chen X., Liu and Kumar not confirmed from a primary record; left unlabelled for the fact-checker.
+10. Code diet: accepted. The cases-and-grader and entry-point listings are collapsed; code bytes unchanged.
+11. Aliases and daily-tool anchor: accepted-modified. "test-time compute" and "reasoning tokens" added to the alias line (author checklist); Gulli 2026 check recorded ("effort controls"). The Claude Code effort anchor stays out: unverified, and no room under the ceiling.
+12. Stateless OpenAI reasoning needs `include`: rejected. The Reasoning guide says encrypted reasoning content is returned by default in stateless mode and the `include` value is legacy.
+13. Stale map notes and the Gemini URL: accepted-modified. Notes resolved; the cited URL stays, since the suggested one redirects to it, and the page documents only `thinking_level`.
+14. Map over budget: accepted. Per-model beta headers and Chat Completions field names trimmed.
+15. Carrier naming and the baseline wording: accepted. Map names step 7's launch insert; chapter says "baseline without up-front thinking"; the category-path point is moot once the category case goes.
+16. LangGraph model rebuilt per call: rejected. Building the chat model is local and cheap; not a correctness issue.
+17. Part index still marks 4.5 planned: rejected for this PR. Other pages are out of scope; left for the post-merge link pass.

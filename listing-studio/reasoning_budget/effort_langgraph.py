@@ -20,8 +20,10 @@ def model_fn(case: Case, level: str, cap: int) -> ModelReply:
     msg = llm.invoke(case.prompt)
     usage = msg.usage_metadata or {}
     thinking = usage.get("output_token_details", {}).get("reasoning", 0)
+    meta = msg.response_metadata or {}
+    cut_off = meta.get("finish_reason") == "length" or meta.get("status") == "incomplete"
     return ModelReply(
-        text=msg.text,
+        text="" if cut_off else msg.text,  # truncated: grade as a failure
         visible_tokens=usage.get("output_tokens", 0) - thinking,
         thinking_tokens=thinking,
     )
