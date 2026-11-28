@@ -113,9 +113,10 @@ def test_invalid_tool_json_is_an_error_not_a_call():
             "content_block": {"type": "tool_use", "id": "t1", "name": "update_price"}},
            {"type": "content_block_delta",
             "delta": {"type": "input_json_delta", "partial_json": '{"supplier_sku": "NV-'}},
-           {"type": "content_block_stop"}]
+           {"type": "content_block_stop"},
+           {"type": "message_stop"}]
     out = list(translate_anthropic(bad))
-    assert [(e.kind, e.call_id) for e in out] == [("error", "t1")]
+    assert [(e.kind, e.call_id) for e in out] == [("error", "t1"), ("done", "")]
     state = reduce({"transcript": "", "steps": {}}, out[0])
     assert state["steps"] == {"t1": "failed"}
 
@@ -135,5 +136,59 @@ def test_run_turn_wires_translator_harness_and_reducer():
     tools = {"update_price": lambda supplier_sku, price_cents: ran.append(price_cents) or "ok"}
     state = {"transcript": "", "steps": {}}
     out = list(run_turn(ANTHROPIC, translate_anthropic, tools, lambda c: False, state))
-    assert [e.kind for e in out] == ["text", "text", "tool_call", "approval", "tool_result", "done"]
+    assert [e.kind for e in out] == ["text", "text", "tool_call", "done", "approval", "tool_result"]
     assert state == {"transcript": "Repricing now.", "steps": {"t1": "failed"}} and ran == []
+
+
+def _tool_use(*deltas):
+    start = {"type": "content_block_start",
+             "content_block": {"type": "tool_use", "id": "t1", "name": "update_price"}}
+    return [start, *({"type": "content_block_delta",
+                      "delta": {"type": "input_json_delta", "partial_json": d}} for d in deltas),
+            {"type": "content_block_stop"}]
+
+
+def _run(events, translate=translate_anthropic):
+    ran, state = [], {"transcript": "", "steps": {}}
+    tools = {"update_price": lambda supplier_sku, price_cents: ran.append(price_cents) or "ok"}
+    out = list(run_turn(events, translate, tools, lambda c: True, state))
+    return out, state, ran
+
+
+def test_error_after_a_tool_call_runs_nothing():
+    args = '{"supplier_sku": "NV-ALDSWORTH-DM", "price_cents": 41900}'
+    out, state, ran = _run(_tool_use(args) + [{"type": "error", "error": {"message": "overloaded"}}])
+    assert ran == [] and state["steps"] == {"t1": "failed"}
+    assert [e.kind for e in out] == ["tool_call", "error"]
+
+
+def test_stream_cut_before_a_terminal_event_runs_nothing():
+    args = '{"supplier_sku": "NV-ALDSWORTH-DM", "price_cents": 41900}'
+    out, state, ran = _run(_tool_use(args))
+    assert ran == [] and state["steps"] == {"t1": "failed"}
+    assert out[-1] == UIEvent(kind="error", text="stream ended unexpectedly")
+    out, state, ran = _run([OPENAI[2], OPENAI[4]], translate_openai)
+    assert ran == [] and state["steps"] == {"t1": "failed"}
+    assert out[-1].text == "stream ended unexpectedly"
+
+
+def test_openai_invalid_arguments_are_an_error_not_a_call():
+    added, done = OPENAI[2], dict(OPENAI[4])
+    for bad in ('{"supplier_sku": "NV-', "[1]"):
+        done["arguments"] = bad
+        out = list(translate_openai([added, done, OPENAI[-1]]))
+        assert [(e.kind, e.call_id, e.text) for e in out] == [
+            ("error", "t1", "invalid tool input"), ("done", "", "")]
+
+
+def test_anthropic_non_object_arguments_are_an_error_not_a_call():
+    out = list(translate_anthropic(_tool_use("[1]") + [{"type": "message_stop"}]))
+    assert [(e.kind, e.call_id) for e in out] == [("error", "t1"), ("done", "")]
+
+
+def test_anthropic_stop_reason_max_tokens_is_an_error_not_done():
+    stream = [{"type": "message_delta", "delta": {"stop_reason": "max_tokens"}},
+              {"type": "message_stop"}]
+    assert list(translate_anthropic(stream)) == [UIEvent(kind="error", text="max_tokens")]
+    ok = [{"type": "message_delta", "delta": {"stop_reason": "end_turn"}}, {"type": "message_stop"}]
+    assert list(translate_anthropic(ok)) == [UIEvent(kind="done")]

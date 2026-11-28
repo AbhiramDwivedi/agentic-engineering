@@ -50,13 +50,19 @@ def reduce(state: dict, e: UIEvent) -> dict:
 
 # --8<-- [start:stream-consumer]
 def run_turn(provider_events, translate, tools, approve, state):
-    """One model response: translate it, run each tool call, fold every event into state."""
+    """One model response, drained to its end, then the calls it asked for."""
     def emit(ui):
         reduce(state, ui)
         return ui  # in a web app, also send it to the browser as one SSE `data:` line
+    calls, broken, done = [], False, False
     for e in translate(provider_events):
         yield emit(e)
-        if e.kind == "tool_call":
-            for ui in run_tool_call(e, tools, approve):
-                yield emit(ui)
+        calls += [e] if e.kind == "tool_call" else []
+        broken |= e.kind == "error"
+        done |= e.kind == "done"
+    if broken or not done:  # the response did not finish: run nothing
+        return
+    for call in calls:
+        for ui in run_tool_call(call, tools, approve):
+            yield emit(ui)
 # --8<-- [end:stream-consumer]

@@ -7,9 +7,10 @@
 
 ## Thesis, litmus and budget
 
-**Thesis.** An agent UI is a two-way control surface, not a typewriter: every token streamed early
-trades away moderation and schema safety, and everything the UI displays (a tool call, a plan, a
-progress line) must come from what the harness did, not from what the model says it did.
+**Thesis.** An agent UI is a two-way control surface driven by harness events, never by the
+model's prose: translate provider streams once at the edge, derive every step state from what
+actually ran, and route stop and approval decisions back to the harness. (The streaming versus
+moderation and schema trade-off is a supporting argument in Security & trust, not the thesis.)
 
 **Litmus.** Your code decides: event translation, progress rendering, approval enforcement and
 output sanitising. SSE is a transport, not a pattern. The model decides only which registered
@@ -25,10 +26,12 @@ Ranked. `[+]` = the chapter is a stub, so everything is new.
    per block `content_block_start` / `content_block_delta` / `content_block_stop`, then
    `message_delta`, `message_stop`, plus `ping` and in-stream `error`; `usage` in `message_delta` is
    cumulative. OpenAI Responses: semantic events (`response.created`, `response.output_text.delta`,
-   `response.function_call_arguments.delta`, `response.completed`, `error`); verify
-   `response.failed` / `response.incomplete` against the REST reference. Gemini streams over SSE
-   too (verify). Errors mid-stream arrive as events after a 200, not as an HTTP error. Bedrock
-   `bedrock-runtime` "does not stream plain server-sent events". Handle unknown event types.
+   `response.function_call_arguments.delta`, `response.completed`, `error`), with
+   `response.failed` and `response.incomplete` as non-success terminals (Responses streaming
+   events reference). Gemini is out of scope for this chapter, which teaches the two providers its
+   code covers. Errors mid-stream arrive as events after a 200, not as an HTTP error. Bedrock
+   `bedrock-runtime` "does not stream plain server-sent events" (attributed to Anthropic's
+   Streaming messages page; not re-opened in the post-draft pass). Handle unknown event types.
    *Skip it:* a UI handling only text deltas breaks on the first tool call. **Standard.**
 2. **Translate once, at your edge** `[+]` - one internal vocabulary (run started, text delta, tool
    started, tool finished, approval needed, run finished or failed) mapped from provider events and
@@ -99,25 +102,29 @@ Frontend framework tutorials; visual design; building MCP servers (2.4); speech 
 
 ## Maturity summary
 
-- **Standard:** SSE streaming of text and events.
-- **Established:** tool-call display; edge event translation; stop and cancel; partial objects as
-  display-only; the streaming-vs-moderation trade-off; approval UI pattern.
-- **Emerging:** queued steering; resume semantics; AG-UI, A2UI, MCP Apps; library partial APIs.
-- **Contested:** unconstrained, model-authored generative UI (A2UI's own pitch is the opposite);
-  streamed reasoning as an explanation.
-- **Projected chapter verdict:** **Established (streaming and event rendering) / Emerging
-  (generative UI protocols).**
+Reconciled with the shipped chapter after the post-draft review.
+
+- **Standard:** event streaming (Anthropic and OpenAI both document it).
+- **Established:** rendering tool calls from harness events (running, done, failed); edge event
+  translation; partial objects as display-only; the streaming-vs-moderation trade-off.
+- **Emerging:** generative UI protocols (AG-UI, A2UI, MCP Apps); session-preserving interrupt and
+  resumable cancel; queued steering; library partial-object APIs. The chapter does not rate
+  approval cards or stop buttons on their own; it cites no cross-vendor contract for either.
+- **Contested:** streamed reasoning as an explanation of what the model did.
+- **Chapter verdict:** **Standard (event streaming) / Established (rendering from harness
+  events) / Emerging (generative UI protocols).**
 
 ## Aliases (for `*Also called:*`)
 
-streaming, token streaming, Server-Sent Events, SSE; time to first token; agent UI, agentic UX;
-AG-UI; generative UI, A2UI (Google, verify), declarative UI payload; MCP Apps; UI message stream and
-data parts (Vercel AI SDK); thinking indicator, reasoning summary, progress card, tool-call card.
+Synonyms (on the chapter line): token streaming; agent UI; agentic UX. Candidate synonyms for
+the author: event streaming. Related terms, not aliases: SSE (a transport), time to first token (a
+metric), generative UI, AG-UI, A2UI, MCP Apps (protocols), UI message stream and data parts
+(Vercel AI SDK names), thinking indicator, reasoning summary, progress card, tool-call card
+(widgets).
 
 ## Reader-verifiable anchors
 
-- Collapsible tool-call cards with running, completed and error states in a coding agent or chat
-  product the reader already uses.
+- Claude Code shows each tool call as its own row and asks before it edits a file.
 - A streamed Anthropic tool call: `input_json_delta` `partial_json` is not parseable until
   `content_block_stop`. (Anthropic Streaming messages.)
 - Agent SDK `interrupt()` ends the response and leaves the session open. Cite Claude Code's
@@ -125,8 +132,11 @@ data parts (Vercel AI SDK); thinking indicator, reasoning summary, progress card
 
 ## Incidents
 
-None verified from a primary source. Candidates to open before drafting: EchoLeak (CVE-2025-32711,
-Microsoft 365 Copilot) and Markdown-image exfiltration disclosures; neither was confirmed here.
+CVE-2025-32711 is a published CVE record (cve.org, published 2025-06-11, Microsoft 365 Copilot):
+"AI command injection in M365 Copilot allows an unauthorized attacker to disclose information over
+a network." The record does not describe a Markdown-image mechanism, so the chapter does not cite it
+for that and keeps the exfiltration path generic. A primary write-up of the mechanism is still
+unopened.
 
 ## Named-idea candidate (author accepts or strikes)
 
@@ -148,7 +158,12 @@ docs.langchain.com/oss/python/langgraph/streaming. Vercel AI SDK, ai-sdk.dev/doc
 usage, streaming data, generating structured data. AG-UI, docs.ag-ui.com/concepts/events. A2UI,
 a2ui.org. MCP Apps, modelcontextprotocol.io/extensions/apps/overview. OWASP, LLM05:2025 Improper
 Output Handling, genai.owasp.org/llmrisk/llm052025-improper-output-handling/. Chen et al.,
-arXiv:2505.05410. Not yet opened: Gemini streaming and thought-summary docs, Google ADK.
+arXiv:2505.05410. OpenAI, "Responses streaming events" (API reference),
+developers.openai.com/api/reference/resources/responses/streaming-events. Anthropic, "Fine-grained
+tool streaming," platform.claude.com/docs/en/agents-and-tools/tool-use/fine-grained-tool-streaming.
+Opened in the post-draft pass: MDN, "EventSource() constructor"; Anthropic, "Handle tool calls"
+and "Handling stop reasons"; AG-UI Python SDK events reference; the CVE-2025-32711 record. Not
+opened (out of scope): Gemini streaming and thought-summary docs, Google ADK.
 
 ## Open questions for the author
 
@@ -242,29 +257,29 @@ Second engine: independent. Verified against pages opened 2026-11-28.
 
 **Second-engine review**
 
-- CX1 (response vs run completion): fixed. `done` closes one model response, stated in the prose and the alt text.
-- CX2 (cancellation dropped): fixed, briefly. Cited the OpenAI cancel endpoint and the Agent SDK `interrupt()`. A step cut off by a stop states whether its tool ran.
-- CX3 (failure paths left broken): fixed in code.
+- R1 (response vs run completion): fixed. `done` closes one model response, stated in the prose and the alt text.
+- R2 (cancellation dropped): fixed, briefly. Cited the OpenAI cancel endpoint and the Agent SDK `interrupt()`. A step cut off by a stop states whether its tool ran.
+- R3 (failure paths left broken): fixed in code.
   - `response.failed` and `response.incomplete` map to `error`.
   - SDK exceptions are wrapped.
   - An unknown call does not crash the stream.
   - Tests added.
-- CX4 (a closed block assumed to be valid input): fixed in code. The parse is guarded for `eager_input_streaming` [^13]. An invalid parse yields `error`, and the call never runs.
-- CX5 (no reconnect): fixed, briefly. Covered the OpenAI `starting_after` reconnect and Anthropic's version-gated recovery.
-- CX6 (protocol layers wrong): fixed.
+- R4 (a closed block assumed to be valid input): fixed in code. The parse is guarded for `eager_input_streaming` [^13]. An invalid parse yields `error`, and the call never runs.
+- R5 (no reconnect): fixed, briefly. Covered the OpenAI `starting_after` reconnect and Anthropic's version-gated recovery.
+- R6 (protocol layers wrong): fixed.
   - AG-UI is an event protocol, independent of transport.
   - A2UI draws its components from a registered catalogue.
   - MCP Apps runs a server's HTML app in a sandbox.
-- CX7 (audience treated as a safety exemption): fixed. Each surface is decided by what its text contains and can set off, not by who reads it.
-- CX8 (carrier contract): fixed. See PC5.
-- CX9 (carrying an ID is not binding): fixed. The prose qualifies the claim and assigns the server check to 4.3. A gotcha about forgeable approvals is added.
-- CX10 (incident left unresolved): softened. EchoLeak is not named and no unopened source is cited. The mechanism is described generically.
-- CX11 (verdicts exceed the evidence): fixed. See PC2 and PC4.
-- CX12 (the thesis is broader than the demo): mostly rejected. The demo exercises the thesis: a step's state comes only from harness events. The structural-decision sentence is narrowed.
-- CX13 (related terms listed as aliases): fixed. See PC11.
-- CX14 (wrong nomenclature ruling in 11a): fixed in the map. The AG-UI page does list `THINKING_*` and `REASONING_*`.
-- CX15 (code allocation crosses the approval seam): rejected. The minimal approval gate stays in the companion code as an illustration. Enforcement belongs to 4.3, as the prose says.
-- CX16 (map language): fixed.
+- R7 (audience treated as a safety exemption): fixed. Each surface is decided by what its text contains and can set off, not by who reads it.
+- R8 (carrier contract): fixed. See PC5.
+- R9 (carrying an ID is not binding): fixed. The prose qualifies the claim and assigns the server check to 4.3. A gotcha about forgeable approvals is added.
+- R10 (incident left unresolved): softened. EchoLeak is not named and no unopened source is cited. The mechanism is described generically.
+- R11 (verdicts exceed the evidence): fixed. See PC2 and PC4.
+- R12 (the thesis is broader than the demo): mostly rejected. The demo exercises the thesis: a step's state comes only from harness events. The structural-decision sentence is narrowed.
+- R13 (related terms listed as aliases): fixed. See PC11.
+- R14 (wrong nomenclature ruling in 11a): fixed in the map. The AG-UI page does list `THINKING_*` and `REASONING_*`.
+- R15 (code allocation crosses the approval seam): rejected. The minimal approval gate stays in the companion code as an illustration. Enforcement belongs to 4.3, as the prose says.
+- R16 (map language): fixed.
 
 **Orchestrator QA notes**
 
@@ -281,3 +296,58 @@ Second engine: independent. Verified against pages opened 2026-11-28.
 - Build test: fixed. See CR build test.
 - Optional `item["id"]`: fixed. Calls are matched by `output_index`, and the unknown-index case is tested.
 - "The UI is a claim": left as a possible coinage in the author checklist. Not promoted in the prose.
+
+## Second-engine review (post-draft)
+
+An independent review of the finished chapter, its code and this map. Each finding was checked
+against the primary source or the companion code before a disposition was recorded.
+
+1. `run_turn` runs approval and tools before the response's `done`, holding the provider stream
+   open during a human decision: **accepted, code change.** The consumer will drain each response
+   to its end, then run the calls it asked for, and run none after an error. Trace step 1 and the
+   consumer listing change with it.
+2. Silent failure paths in the translators: **accepted, code change.** Guard the OpenAI argument
+   parse and check both translators' arguments are an object; map Anthropic `stop_reason`
+   `max_tokens`, `refusal` and `model_context_window_exceeded` (sent on `message_delta`) to
+   `error`; emit `error` when a stream ends without a terminal event. Tests added for each.
+3. Missing uplink, upstream abort, unanswered `tool_use`, one stream across responses: **accepted,
+   modified.** One paragraph in *Stop, steer, resume* covers the POST or WebSocket uplink (the
+   browser's `EventSource` takes only a URL and a credentials flag, MDN), one browser stream held
+   across every model response, and closing the upstream stream when the browser leaves. One
+   sentence cites Anthropic's rule that every `tool_use` gets a `tool_result`, even a failed one.
+   The OpenAI equivalent was not opened and is not claimed. No new listing.
+4. EchoLeak cut wrongly: **accepted, modified.** The CVE record exists (see *Incidents*), but it
+   states only AI command injection that discloses information; it does not describe the
+   Markdown-image mechanism, so the chapter does not cite it for that. The incident catalogue is
+   not edited from a chapter PR.
+5. Third provider and "both major model APIs": **accepted, modified.** The phrase now names
+   Anthropic and OpenAI, in the prose and the lens line. Adding Gemini and Bedrock is rejected as
+   scope: the chapter teaches the two providers its code covers.
+6. Overbroad "never execute UI code the model authored": **accepted.** Narrowed to your own page's
+   origin, with a sandboxed, separate-origin iframe for any product that must show model-written
+   HTML. Named products are not cited, so none are named.
+7. Seam and design-system drift: **accepted, modified.** The provider tabs moved to the end of How
+   as `#### Wiring it to a provider`, blocks unchanged. A LangGraph tab is not added: the
+   translators read provider wire events, LangGraph sits above a provider, and the prose already
+   maps its stream modes; the author may ask for one. The approval-seam point was rejected in
+   Stage 5 (R15) and is rejected again. Collapsing listings is rejected: the trace runs each one.
+8. Maturity divergence: **accepted, modified.** The map's summary now matches the chapter. The
+   chapter does not rate approval cards or stop buttons on their own, so no verdict outruns its
+   citations there.
+9. Split thesis: **accepted, modified.** The map thesis is now the chapter's single claim. The
+   return path is described in prose (finding 3); a code demo was rejected in Stage 5 (R12).
+10. Aliases: **accepted, modified.** The uncited Vercel alias left the chapter line; the map now
+    separates synonyms from related terms. No alias is added without the author.
+11. Unnamed public tool: **accepted.** The anchor names Claude Code.
+12. Apparatus narration: **accepted.** The sentence touring the trust scale is gone.
+13. Stale markers and attributions: **accepted, modified.** Every `(verify)` marker is resolved,
+    and the streaming-events reference and fine-grained tool streaming page are in Sources. The
+    AG-UI line now gives the wire values (`RUN_STARTED` and so on), cited to its SDK reference.
+    Attributing A2UI to Google is rejected: neither its site nor its repository names a
+    maintainer.
+14. Diagram and part index: **rejected.** The pictured step fails because the tool raised; a wire
+    from `error` to that state would misstate the frame. The part index keeps `(planned)` for
+    every open chapter until the post-merge link pass.
+15. Confidentiality and log labels: **accepted, modified.** No fingerprint found. The Stage 5 log's
+    review labels are renumbered `R1` to `R16`. Plain text for 2.6 after its linked first mention
+    is intended.

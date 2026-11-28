@@ -14,6 +14,7 @@ from .events import UIEvent
 def translate_anthropic(events):
     """Anthropic Messages stream: content blocks arrive as start / delta / stop."""
     tool = None  # the open tool_use block: {"id", "name", "json"}
+    reason, ended = None, False  # stop_reason arrives on message_delta, not message_stop
     for e in events:
         t = e["type"]
         if t == "content_block_start" and e["content_block"]["type"] == "tool_use":
@@ -30,16 +31,28 @@ def translate_anthropic(events):
         elif t == "content_block_stop" and tool:
             try:
                 args = json.loads(tool["json"] or "{}")  # complete only now
+            except json.JSONDecodeError:  # possible with eager_input_streaming
+                args = None
+            if isinstance(args, dict):
                 yield UIEvent(kind="tool_call", call_id=tool["id"], tool=tool["name"], args=args)
-            except json.JSONDecodeError:  # possible with eager_input_streaming: never run it
+            else:  # unparseable or not an object: never run it
                 yield UIEvent(kind="error", call_id=tool["id"], tool=tool["name"],
                               text="invalid tool input")
             tool = None
+        elif t == "message_delta":
+            reason = e["delta"].get("stop_reason") or reason
         elif t == "message_stop":
-            yield UIEvent(kind="done")
+            ended = True
+            if reason in ("max_tokens", "refusal", "model_context_window_exceeded"):
+                yield UIEvent(kind="error", text=reason)  # a 200 that did not finish
+            else:
+                yield UIEvent(kind="done")
         elif t == "error":  # arrives as an event after a 200, not an HTTP error
+            ended = True
             yield UIEvent(kind="error", text=e["error"]["message"])
         # ping and event types we do not know yet: ignored, never fatal
+    if not ended:  # cut off before any terminal event: fail the open steps
+        yield UIEvent(kind="error", text="stream ended unexpectedly")
 # --8<-- [end:stream-translate-anthropic]
 
 
@@ -47,6 +60,7 @@ def translate_anthropic(events):
 def translate_openai(events):
     """OpenAI Responses stream: argument deltas end in one `.done` event."""
     names = {}  # output_index -> (call_id, tool name); item.id is optional, the index is not
+    ended = False
     for e in events:
         t = e["type"]
         if t == "response.output_text.delta":
@@ -61,15 +75,27 @@ def translate_openai(events):
                 yield UIEvent(kind="error", text="arguments for an unknown tool call")
                 continue
             call_id, name = names[e["output_index"]]
-            yield UIEvent(kind="tool_call", call_id=call_id, tool=name,
-                          args=json.loads(e["arguments"]))
+            try:
+                args = json.loads(e["arguments"])
+            except json.JSONDecodeError:
+                args = None
+            if isinstance(args, dict):
+                yield UIEvent(kind="tool_call", call_id=call_id, tool=name, args=args)
+            else:  # unparseable or not an object: never run it
+                yield UIEvent(kind="error", call_id=call_id, tool=name,
+                              text="invalid tool input")
         elif t == "response.completed":
+            ended = True
             yield UIEvent(kind="done")
         elif t in ("response.failed", "response.incomplete"):  # terminal, and not success
+            ended = True
             r = e.get("response") or {}
             why = r.get("error") or r.get("incomplete_details") or {}
             yield UIEvent(kind="error", text=why.get("message") or why.get("reason") or t)
         elif t == "error":
+            ended = True
             yield UIEvent(kind="error", text=e["message"])
         # every other event type: ignored, never fatal
+    if not ended:  # cut off before any terminal event: fail the open steps
+        yield UIEvent(kind="error", text="stream ended unexpectedly")
 # --8<-- [end:stream-translate-openai]
