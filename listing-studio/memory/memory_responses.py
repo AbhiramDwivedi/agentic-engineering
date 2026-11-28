@@ -25,6 +25,7 @@ REMEMBER = {
 }
 
 
+write_author = "model"                     # harness sets "tool" while tool output is in context
 # --8<-- [start:memory-responses]
 response = client.responses.create(
     model="gpt-6.2-sol",
@@ -36,7 +37,7 @@ for item in response.output:
         args = json.loads(item.arguments)
         result = store.write(                  # your store polices the write
             "shopper-123", args["key"], args["value"],
-            author="model", source="chat", now=datetime.now(timezone.utc),
+            author=write_author, source="chat", now=datetime.now(timezone.utc),
         )
         # `result` (ok, or a structured error) goes back as a function_call_output
         # so the model can recover from a rejected write.

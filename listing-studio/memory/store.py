@@ -13,10 +13,15 @@ from .schemas import MemoryEntry, WriteResult
 MAX_VALUE_CHARS = 280
 MAX_ENTRIES_PER_USER = 50
 TTL_DAYS = 90
-_KEY = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
+_KEY = re.compile(r"^[a-z][a-z0-9_]{0,39}\Z")
 
 
 # --8<-- [start:memory-store]
+def _purge_expired(mine: dict[str, MemoryEntry], now: datetime) -> None:
+    for key in [k for k, e in mine.items() if e.expires_at <= now]:
+        del mine[key]                          # expired entries are deleted
+
+
 class MemoryStore:
     def __init__(self) -> None:
         # One namespace per user: user_id is the outer key, so a lookup for
@@ -38,6 +43,7 @@ class MemoryStore:
             return WriteResult(ok=False, error="untrusted_source",
                                detail="Tool output cannot be saved without the user's OK.")
         mine = self._data.setdefault(user_id, {})
+        _purge_expired(mine, now)              # expired entries free their quota
         if key not in mine and len(mine) >= MAX_ENTRIES_PER_USER:
             return WriteResult(ok=False, error="quota_exceeded",
                                detail="Memory is full; forget something first.")
@@ -58,10 +64,10 @@ def recall(store: MemoryStore, user_id: str, query: str,
            now: datetime) -> list[MemoryEntry]:
     """Entries that match the query words and have not expired, newest first."""
     mine = store._data.get(user_id, {})
-    for key in [k for k, e in mine.items() if e.expires_at <= now]:
-        del mine[key]                          # expired entries are deleted
-    words = set(query.lower().split())
+    _purge_expired(mine, now)
+    words = set(re.findall(r"[a-z0-9]+", query.lower()))
     hits = [e for e in mine.values()
-            if words & set(f"{e.key.replace('_', ' ')} {e.value}".lower().split())]
+            if words & set(re.findall(r"[a-z0-9]+",
+                                      f"{e.key.replace('_', ' ')} {e.value}".lower()))]
     return sorted(hits, key=lambda e: e.written_at, reverse=True)
 # --8<-- [end:memory-recall]

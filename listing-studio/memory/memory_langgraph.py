@@ -17,6 +17,7 @@ from langgraph.store.memory import InMemoryStore
 @dataclass
 class Context:
     user_id: str
+    write_author: str = "model"                # harness sets "tool" while tool output is in context
 
 
 # --8<-- [start:memory-langgraph]
@@ -28,7 +29,7 @@ def remember(key: str, value: str, runtime: ToolRuntime[Context]) -> str:
     # Namespaced by user; author and source ride along as provenance.
     runtime.store.put(
         ("memories", runtime.context.user_id), key,
-        {"value": value, "author": "model", "source": "chat"},
+        {"value": value, "author": runtime.context.write_author, "source": "chat"},
     )
     return "saved"
 

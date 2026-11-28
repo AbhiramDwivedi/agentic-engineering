@@ -94,12 +94,51 @@ def _load_safe_path():
     return ns["safe_path"]
 
 
+def _load_check_command():
+    import ast
+    import posixpath
+    src = open(os.path.join(PKG, "memory_anthropic.py"), encoding="utf-8").read()
+    fns = [n for n in ast.parse(src).body
+           if isinstance(n, ast.FunctionDef) and n.name in ("safe_path", "check_command")]
+    ns = {"posixpath": posixpath}
+    exec(compile(ast.Module(body=fns, type_ignores=[]), "cc", "exec"), ns)
+    return ns["check_command"]
+
+
+def test_check_command_guards_the_root():
+    import pytest
+    check = _load_check_command()
+    check({"command": "view", "path": "/memories"})
+    with pytest.raises(ValueError):
+        check({"command": "delete", "path": "/memories"})
+    with pytest.raises(ValueError):
+        check({"command": "rename", "old_path": "/memories", "new_path": "/memories/x"})
+
+
+def test_recall_handles_punctuated_queries():
+    s = MemoryStore()
+    put(s, value="200 sq ft")
+    assert len(recall(s, "u1", "Which heater suits the garage?", NOW)) == 1
+
+
+def test_expired_entries_free_quota():
+    s = MemoryStore()
+    for i in range(MAX_ENTRIES_PER_USER):
+        assert put(s, key=f"k{i}").ok
+    later = NOW + timedelta(days=TTL_DAYS + 1)
+    assert s.write("u1", "fresh", "x", "model", "t", later).ok
+
+
+def test_key_rejects_trailing_newline():
+    assert put(MemoryStore(), key="garage_size\n").error == "bad_key"
+
+
 def test_safe_path_refuses_escapes():
     import pytest
     safe_path = _load_safe_path()
     assert safe_path("/memories/shopper.md") == "/memories/shopper.md"
     assert safe_path("/memories") == "/memories"
     for bad in ("/memories-other/secret", "/memories/../etc/passwd",
-                "/memories/..\secret", "/memories/%2e%2e/secret", "memories/x"):
+                r"/memories/..\secret", "/memories/%2e%2e/secret", "memories/x"):
         with pytest.raises(ValueError):
             safe_path(bad)
