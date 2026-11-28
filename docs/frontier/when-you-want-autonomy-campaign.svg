@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 560" width="800" height="560" role="img" aria-labelledby="ttl desc">
   <title id="ttl">A long-running campaign: the model proposes inside each session, and only your code writes the progress file every session starts from</title>
-  <desc id="desc">A relaunch wrapper, drawn as a rectangle, starts a fresh session. Inside the session a rounded model node reads a snapshot of the progress file and proposes a result for the next task. A rectangular acceptance check in your code rules on the candidate: on a pass it writes a completion record to the progress file, on a fail it counts the attempt, and after three failures it writes an escalation record that routes to a person. The progress file, also a rectangle, holds the task list, the completion records, the cumulative spend and the escalations, and the next session starts by reading it.</desc>
+  <desc id="desc">A relaunch wrapper, drawn as a rectangle, starts a fresh session. Inside the session a rounded model node gets a one-task brief copied from the progress file and proposes a result for the next task. A rectangular acceptance check in your code rules on the candidate: on a pass it writes a completion record to the progress file, on a fail it counts the attempt, and after three failures it writes an escalation record that routes to a person. The progress file, also a rectangle, holds the task list, the completion records, the cumulative spend and the escalations, and the next session starts by reading it.</desc>
   <style>
   text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   .h1 { font-size: 20px; font-weight: 700; }
@@ -84,21 +84,22 @@
   <path class="wire" d="M124,136 V186" marker-end="url(#aw)"/>
 
   <!-- code picks the task and enforces the stops -->
-  <rect class="code-box" x="44" y="192" width="200" height="72" rx="3"/>
+  <rect class="code-box" x="44" y="192" width="200" height="82" rx="3"/>
   <text class="card-t txt" x="58" y="214">Next pending task</text>
-  <text class="sub txt-mute" x="58" y="233">stops if steps run out</text>
-  <text class="sub txt-mute" x="58" y="250">or the campaign budget is spent</text>
+  <text class="sub txt-mute" x="58" y="233">after rechecking accepted work,</text>
+  <text class="sub txt-mute" x="58" y="250">stops if steps run out</text>
+  <text class="sub txt-mute" x="58" y="267">or the campaign budget is spent</text>
   <path class="wire" d="M244,228 H278" marker-end="url(#aw)"/>
 
   <!-- model proposes -->
   <rect class="model-box" x="284" y="192" width="200" height="72" rx="28"/>
   <text class="card-t txt-model" x="300" y="214">Model proposes a price</text>
-  <text class="sub txt-mute" x="300" y="233">works from a copy of the file;</text>
+  <text class="sub txt-mute" x="300" y="233">works from a one-task brief;</text>
   <text class="sub txt-mute" x="300" y="250">edits to it are dropped</text>
 
   <!-- copy arrow from file to model -->
   <path class="wire-copy" d="M540,228 H490" marker-end="url(#ac)"/>
-  <text class="sub txt-model" x="509" y="220">copy</text>
+  <text class="sub txt-model" x="502" y="220">brief</text>
 
   <!-- model to check -->
   <path class="wire" d="M384,264 V300" marker-end="url(#aw)"/>
@@ -118,8 +119,8 @@
   <text class="sub txt-bad" x="208" y="390">fail</text>
   <rect class="code-box" x="44" y="404" width="256" height="64" rx="3"/>
   <text class="card-t txt" x="58" y="426">Count the failed attempt</text>
-  <text class="sub txt-mute" x="58" y="445">after 3 failures, write an</text>
-  <text class="sub txt-mute" x="58" y="461">escalation record and move on</text>
+  <text class="sub txt-mute" x="58" y="445">write a failure record; after 3,</text>
+  <text class="sub txt-mute" x="58" y="461">an escalation</text>
   <path class="wire-bad" d="M300,434 H534" marker-end="url(#ab)"/>
   <text class="sub txt-bad" x="372" y="426">3rd failure</text>
 
@@ -156,5 +157,5 @@
 
   <!-- outcome line -->
   <text class="sub txt-mute" x="24" y="514">Each session ends complete, budget, step limit or stuck.</text>
-  <text class="sub txt" x="24" y="533">The file says which. The agent's own notes never count.</text>
+  <text class="sub txt" x="24" y="533">Code's records decide; the agent's own notes never count.</text>
 </svg>
