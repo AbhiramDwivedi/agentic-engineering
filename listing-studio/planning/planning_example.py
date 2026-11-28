@@ -13,17 +13,11 @@ client = anthropic.Anthropic()
 
 # --8<-- [start:plan-anthropic]
 def planner_fn(goal: str, done: list[str], failure: str | None) -> Plan:
-    reply = client.messages.create(
+    reply = client.messages.parse(
         model="claude-sonnet-5-5",
         max_tokens=1024,
-        tools=[{
-            "name": "write_plan",
-            "description": "Write the ordered steps for this goal.",
-            "input_schema": Plan.model_json_schema(),
-        }],
-        tool_choice={"type": "tool", "name": "write_plan"},
         messages=[{"role": "user", "content": planner_prompt(goal, done, failure)}],
+        output_format=Plan,
     )
-    block = next(b for b in reply.content if b.type == "tool_use")
-    return Plan.model_validate(block.input)
+    return reply.parsed_output
 # --8<-- [end:plan-anthropic]
