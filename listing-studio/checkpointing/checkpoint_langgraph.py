@@ -1,7 +1,7 @@
-"""Checkpointing with LangGraph (illustration, compile-checked only).
+"""Checkpointing with LangGraph (illustration; not run in CI).
 
 A checkpointer saves state after every node; the thread_id names the run to
-resume. Not run in CI.
+resume.
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from langgraph.graph import END, START, StateGraph
 
 
 class ListingState(TypedDict):
-    sku: str
+    supplier_sku: str
     announced: bool
     published: bool
 
@@ -37,6 +37,6 @@ builder.add_edge("publish", END)
 graph = builder.compile(checkpointer=InMemorySaver())
 
 config = {"configurable": {"thread_id": "listing-aldsworth-42"}}
-graph.invoke({"sku": "LS-1001", "announced": False, "published": False}, config)
+graph.invoke({"supplier_sku": "LS-1001", "announced": False, "published": False}, config)
 # After a crash, graph.invoke(None, config) resumes from the last checkpoint.
 # --8<-- [end:ckpt-langgraph]

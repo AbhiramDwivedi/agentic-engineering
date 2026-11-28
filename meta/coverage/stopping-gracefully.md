@@ -6,9 +6,9 @@
 > read, daily-tool, incidents (searched, none public). OWASP touched through the rollback-attack
 > papers and the poisoned-checkpoint risk. Review and trim **Must-cover**; that sets the scope.
 
-**Thesis.** Checkpointing saves state between steps, not the step in flight; because a resumed
-model will not emit the same call twice, a checkpointer without a journal of intent and fenced
-side effects turns recovery into duplicate execution.
+**Thesis.** Checkpointing saves only finished steps; because a replayed model can reword the
+call that was in flight, recovery without a write-ahead journal and fenced side effects turns a
+crash into duplicate execution.
 **Budget:** standard pattern with a code-decides deflation, about 2,000 to 2,800 words.
 **Litmus:** your code decides. Checkpointing, replay, cancellation and effect fencing are
 deterministic infrastructure; the model is the non-deterministic worker inside a step.
@@ -32,13 +32,13 @@ Each: why, failure if skipped, maturity, lead citation. `[+]` = new (stub has no
    step under a run id; resume continues at the first unfinished step and re-executes the
    interrupted one from its start. 5.1 owns the record; 7.3 owns what you do with snapshots.
    *Skip it:* resume taught as free; effects before the crash point repeat. **Established.**
-   (LangGraph Persistence; DBOS architecture. The "restarts the entire node from the beginning"
-   quote is from the Interrupts page and covers pause/resume only; cite the durable-execution
-   or Persistence page for crash replay after re-opening it.)
+   (LangGraph Persistence and Checkpointers; DBOS architecture.)
 2. **Fencing external effects under non-deterministic replay (seam with 7.1)** `[+]` : retry (7.1)
    and resume (7.3) both depend on it. Journal the model's call and its key before the effect;
    on replay reuse the journaled call, so arguments are identical and the receiver dedupes
-   cleanly. A key on `(run_id, step_id)` is a fail-closed guard: on strict servers a reused key
+   cleanly. If a later step needs the send's result, journal the outcome too, unless the
+   receiver replays its saved response (Stripe v1 does). Unknown outcome (died after the send,
+   reply lost): ask the receiver for status, stop for an operator, never mint a new key. A key on `(run_id, step_id)` is a fail-closed guard: on strict servers a reused key
    with changed parameters returns an error (Stripe compares incoming parameters to the original
    and errors if they differ; v1 keys may be pruned after 24 hours), so a mutated replay fails
    loudly instead of silently duplicating. It also breaks when one step issues several calls.
@@ -48,19 +48,22 @@ Each: why, failure if skipped, maturity, lead citation. `[+]` = new (stub has no
    arXiv:2608.29381.)
 3. **Journal-and-replay engines versus a library checkpointer** `[+]` : Temporal, Restate and
    DBOS run the loop as deterministic orchestration with model calls and tools as recorded steps
-   reused on replay; anything non-deterministic lives inside a step. A library checkpointer can
-   also cache task results (LangGraph `@task`, unverified here, re-open); what it lacks is
-   external worker supervision and automatic restart of a dead worker. *Skip it:* the reader
+   reused on replay. LangGraph also skips nodes whose writes were saved (Checkpointers page;
+   `@task` caching not verified, not used). Neither records a step in flight, so a model call and
+   its send in one step repeat together under any engine. What the library lacks is external
+   supervision and restart of a dead worker (Temporal's July 2026 post: "the checkpoint
+   preserves your data, not your execution"). Code changed under a paused run breaks engine
+   replay determinism (not re-opened); the chapter's clause: migrate or reject that run. *Skip it:* the reader
    thinks a SQLite saver gives crash recovery. Engines **Established**; agent integrations
    **Emerging** (Temporal's OpenAI Agents SDK integration GA 2026-03-23). (Temporal Workflows;
    DBOS; Restate.) 7.3 owns the journal-and-replay model; 8.7 owns supervision and hosting.
-4. **Durability modes and replay versus fork** `[+]` : concept level, not an API tour. Writes may
-   be synchronous, asynchronous or at exit, trading latency against a loss window if the process
-   dies. Time travel replays from a checkpoint and re-runs model and tool calls, so it can differ
+4. **Durability modes and replay versus fork** `[+]` : LangGraph's `durability` is `sync`
+   (persist before the next step), `async` (persist while it runs; a crash can lose a
+   checkpoint) or `exit` (persist at the end only). The Checkpointers page does not state the
+   default, so the chapter names none and recommends `sync` for runs with side effects. Time travel replays from a checkpoint and re-runs model and tool calls, so it can differ
    and repeat effects; updating state forks and never rolls back. *Skip it:* time travel used as
    "undo". Checkpointing **Established**; time travel as debugging **Emerging**. (LangGraph
-   Persistence; "Use time travel". Mode names and the default go in the LangGraph tab, only
-   after the durable-execution page is opened.)
+   Checkpointers; "Use time travel".)
 5. **Cancel and resume** `[+]` : cancel is a graceful signal the run handles and cleans up after;
    terminate is not. In Temporal an activity learns of cancellation through heartbeats. For an
    agent: check a cancel flag between steps and inside long tool calls, save, stop. Name the
@@ -72,13 +75,14 @@ Each: why, failure if skipped, maturity, lead citation. `[+]` = new (stub has no
    versus between steps; keep raw blobs out of the checkpoint (they slow synchronous writes and
    reload stale payload into context); on a stale-state or key-mismatch rejection, return a
    structured error the loop can act on. *Skip it:* bloated checkpoints, opaque resume failures.
-   **Emerging.** (LangGraph Persistence; 5.4 for context.)
+   Payload economy is the claim-check pattern, **Established**; the step boundary between
+   decision and effect **Emerging**. (LangGraph Persistence; 5.4 for context.)
 7. **What state is safe to resume** `[+]` : resume the record, re-check the world. The price may
    have changed, a token expired, the approval aged out (4.3 owns expiry). Re-validate external
    dependencies; do not resume a run whose credentials were consumed. Include poisoned
    checkpoints (a resume replays an injected payload; roll back to a clean one) and authority
-   resurrection (ACRFence), with OWASP ASI06 and ASI08 as the framing, to be opened before
-   quoting. Retention: checkpoints accumulate and hold personal data (8.5 owns locks, PII and
+   resurrection (ACRFence). Only one worker may resume a run id at a time (lease; 8.5).
+   Retention: checkpoints accumulate and hold personal data (8.5 owns locks, PII and
    identity; 7.3 owns pruning). **Emerging** (five failure modes in arXiv:2608.29381).
 
 ## Mention-and-link (one line, a pointer)
@@ -102,9 +106,9 @@ Each: why, failure if skipped, maturity, lead citation. `[+]` = new (stub has no
   engines; the "re-run the step in flight" rule.
 - **Emerging:** agent-safe replay of model calls; agent cancellation; file or state rewind;
   time travel as a debugging tool; rollback-safety of checkpoints.
-- **Contested (two real disputes):** whether a library checkpointer such as a Postgres saver
-  suffices in production or a durable-execution engine is needed; whether checkpoint time travel
-  is safe recovery once external effects exist.
+- **Contested (one real dispute):** whether a library checkpointer such as a Postgres saver
+  suffices in production or a durable-execution engine is needed. Time travel as recovery is not
+  disputed: the docs and both papers agree it does not undo external effects.
 - **Chapter verdict: Established** (state checkpointing and durable-execution engines) ·
   **Emerging** (agent-safe replay and rollback). Not Standard: engines are vendor products and
   agent-specific guarantees rest on docs and two v1 preprints.
@@ -116,13 +120,13 @@ Each: why, failure if skipped, maturity, lead citation. `[+]` = new (stub has no
   (Claude Code), time travel (LangGraph), durable execution and journal (Temporal, Restate, DBOS).
 - Class names (`InMemorySaver`, `PostgresSaver`) and engine primitives are terms, not aliases.
 - Gulli, *Agentic Design Patterns* ch. 12, "Exception Handling and Recovery" (rollback and state
-  recovery), is the nearest catalog entry; the books were not re-opened for this fold, the alias
-  sweep checks them. Author confirms the `Also called` line.
+  recovery), is the nearest catalog entry; the alias sweep checks it. Author confirms the
+  `Also called` line.
 
 ## Reader-verifiable anchors
 
 - Run a LangGraph graph, kill the process mid-node under one durability mode and then another,
-  and compare what the thread shows on restart (re-open the durability docs to fix the modes).
+  and compare what the thread shows on restart under `sync` and `exit`.
 - In Claude Code, edit a file, run `/rewind`, then change another file by shell command and see
   it left alone; checkpoints are pruned after 30 days by default (checkpointing docs).
 
@@ -144,15 +148,17 @@ different arguments on replay), anchored on Listing Studio (Aldsworth desk, step
 email, step 9 `publish`) and the repricer (stale `price_cents` on resume). The test shows: the
 step in flight re-runs; a content-derived key fails on a mutated replay; a step key against a
 strict receiver raises a parameter mismatch; a journaled replay dedupes cleanly. LangGraph tab
-by the repo default (design-system and carrier-bible); Responses and Anthropic tabs only where
-the SDKs show a resume surface (OpenAI background responses and cancel; Claude Agent SDK file
-checkpointing and session resume; Google ADK resumability, all to be opened). No engine code.
+by the repo default. Vendor resume surfaces, opened: OpenAI Responses background mode
+(`background=true`, poll by id, `POST /v1/responses/{id}/cancel`; one call, not a multi-step
+run); Google ADK `ResumabilityConfig(is_resumable=True)`, resume by `invocation_id`, tools run
+at least once; Claude Agent SDK file checkpointing (Write/Edit/NotebookEdit only, files not
+conversation). None is a step checkpointer, so no extra tabs. No engine code.
 
 ## Sources (opened unless marked)
 
 LangGraph: Persistence, Interrupts, "Use time travel" (docs.langchain.com/oss/python/langgraph/).
-The durable-execution page did not load on this fold (it returned the checkpointers summary);
-durability-mode names, default and `@task` are unverified, re-open before quoting. Temporal:
+Checkpointers (durability modes). The durable-execution URL now serves the Persistence page.
+Temporal:
 Workflows (docs.temporal.io/workflows); Cancellation, Python (docs.temporal.io/develop/python/workflows/cancellation);
 OpenAI Agents SDK integration (GA 2026-03-23 per Temporal); blog "LangGraph in production:
 Temporal's LangGraph Plugin adds Durable Execution" (2026-07-16, Ruhe, Hyde, Strauch; vendor).
@@ -161,21 +167,14 @@ DBOS (docs.dbos.dev/architecture). Restate (docs.restate.dev/concepts/durable_ex
 comparison and 24-hour pruning confirmed). Claude Code "Checkpointing"
 (code.claude.com/docs/en/checkpointing). 12-Factor Agents factor 6. Zheng, Yang, Zhang, Quinn,
 "ACRFence", arXiv:2603.20625 (2026-03-21). Wu, Li, Jiang, Niu, Wang, Zhang, "Safe to Resume?",
-arXiv:2608.29381 (2026-08-29).
-
-## Open questions for the author
-
-1. Override the stub's `Grounding: production` to companion repo plus research?
-2. Confirm the Listing Studio plus repricer split for the worked example.
-3. Which provider tabs earn space beyond LangGraph?
-4. Confirm the 5.1 / 7.3 / 8.7 seams, and the `Also called` line.
+arXiv:2608.29381 (2026-08-29). OpenAI "Background mode" (developers.openai.com/api/docs/guides/background). Google ADK "Resume stopped agents" (adk.dev/runtime/resume/). Claude Agent SDK "File checkpointing" (code.claude.com/docs/en/agent-sdk/file-checkpointing).
 
 ## Map review (Stage 1.5)
 
-Reviewer: Gemini. Verified against the Stripe docs (re-opened) and repo files.
+Reviewer: an independent second engine. Verified against the Stripe docs (re-opened) and repo files.
 
 1. Thesis, budget, litmus missing: accepted, added to the header.
-2. "per memory" and unmerged-branch references: accepted, removed; package made self-contained.
+2. Internal process references: accepted, removed; package made self-contained.
 3. Stub `production` grounding: accepted, Grounding line and open question added.
 4. Stripe parameter mismatch: accepted, verified on the Stripe page; items 3 and 4 merged and
    "Key on the step" struck.
@@ -213,7 +212,7 @@ Reviewer: Gemini. Verified against the Stripe docs (re-opened) and repo files.
 
 ## Reconcile log (Stage 5)
 
-QA inputs: prose critic, fact-checker, cold reader, and an independent second-engine review of the draft (OpenAI Codex). Each finding was checked against the chapter, the companion code or the primary source before acting.
+QA inputs: prose critic, fact-checker, cold reader, and an independent second-engine review of the draft. Each finding was checked against the chapter, the companion code or the primary source before acting.
 
 **Orchestrator and prose critic**
 
@@ -269,3 +268,19 @@ QA inputs: prose critic, fact-checker, cold reader, and an independent second-en
 13. Aliases collapse related mechanisms: rejected, the line follows ruling 6; author checklist.
 14. Citation metadata: fixed, full titles for both papers, ACRFence's CoDAIM workshop venue, "papers" not "preprints". "It is cheap" cut from In short.
 15. Trim apparatus: fixed (neighbour paragraph).
+
+## Second-engine review (post-draft)
+
+An independent review of the finished chapter, code and map. Each finding was checked against the primary source or the repo before acting.
+
+1. Broken catalog pointer, index and quick-reference out of sync: accepted-modified. The See-also pointer to the anti-patterns catalog is cut. The catalog, section index and quick-reference rows are not edited here; they belong to the catalog PRs.
+2. Step 7 sends before step 9 publishes; `sku` versus `supplier_sku`: accepted-modified. The field rename goes to the code change. The send's position stays as drafted and goes to the author checklist. Moving the send to step 9 takes the model out of the in-flight step, because steps 7 and 8 have already written and polished the email, so the rewording example stops demonstrating anything. The bible's own split between writing (7) and dispatch (9) is in fact the "split the decision from the effect" fix. The options are to recast the example on the repricer, or to keep it and note the simplification.
+3. LangGraph versus engines contrast: accepted-modified. The Checkpointers page confirms that saved node writes are not recomputed. The chapter now says neither kind records a step in flight, and that a model call and its send in one step repeat under any engine. The `@task` caching claim was not verifiable (the durable-execution URL serves the Persistence page), so it is not stated.
+4. Durability modes, granularity, failure return: accepted-modified. `sync`, `async` and `exit` were verified on the Checkpointers page and added to the LangGraph section with a `sync` recommendation. No default is named because the page does not state one. One sentence on step boundaries and a typed-error clause were added.
+5. Map gaps (code versioning, vendor surfaces, unknown outcome, lease): accepted-modified. The vendor surfaces were opened and summarised in the code seam; none is a step checkpointer, so no tabs were added. Unknown outcome is now in Must-cover 2. The lease is one clause in gotcha 1 pointing to 8.5. Code versioning is noted in Must-cover 3 and remains one clause in the chapter.
+6. Time travel as a dispute; payload economy `Emerging`: accepted. There is now one Contested dispute, time travel is "debug, never undo", and payload economy is Established.
+7. Temporal blog uncited, no cancel code, return-value caveat, stale docstring, unopened map sources: accepted-modified. The blog was verified and cited. The return-value sentence was added (Stripe v1 replays the saved response, verified). The docstring fix goes to the code change. The OWASP framing was dropped from the map because it was never opened. The cancel hook is rejected: the chapter is at its word ceiling and the cancel section teaches the step-boundary rule in prose.
+8. Thesis: accepted-modified. The map thesis is now scoped ("can reword"), and the chapter's opening line is tightened.
+9. Footnote titles: [^3] "Key Concepts" and [^9] were verified as correct, rejected. [^10] was expanded with the factor title, author and deep link, accepted.
+10. Aliases and anchors: accepted-modified. "Resumability (Google ADK)" was added, verified on the ADK page. The "files only" qualifier was not added: Claude Code's rewind also restores the conversation. The map anchor placeholder was resolved. The fan-out litmus note is rejected because the multi-call paragraph already covers it. Aliases are on the author checklist.
+11. Map over budget; test recipient string: accepted-modified. The editorial notes and the answered open-questions section are cut. The body remains about 1,740 words after the added verified material. The recipient string is rejected as cosmetic and not quoted in the chapter.

@@ -2,13 +2,13 @@
 
 *Stopping gracefully: save the run's state after every step so a cancelled or crashed run resumes where it stopped, and journal each side effect before it leaves the process, because the step that was in flight will run again.*
 
-*Also called: checkpoint and resume, durable execution (Temporal, Restate, DBOS), time travel (LangGraph, for replaying from a saved checkpoint), file checkpointing (Claude Code).*
+*Also called: checkpoint and resume, durable execution (Temporal, Restate, DBOS), time travel (LangGraph, for replaying from a saved checkpoint), file checkpointing (Claude Code), resumability (Google ADK).*
 
 ## Why you'd reach for it
 
 A long agent run dies at the worst moment: it has just sent an email and has not yet written down that it did. You restart it from its last checkpoint, the email step runs again, and the model, asked the same question a second time, words the email differently. The merchant gets *"Your listing is live"* and, a minute later, *"Your listing has launched"*.
 
-Checkpointing alone can cause that failure even as it prevents the one it was built for. Take a product-listing pipeline that turns a supplier's spreadsheet row into a storefront page in nine steps: ingest the feed, fill in missing attributes, categorize, write the copy, build the page sections, set the price, assemble a launch package, polish the voice, publish. Without checkpoints, a crash at step 8 throws away seven steps of paid model work on the Aldsworth sit-stand desk, and the merchandiser who clicked *Generate listing* waits for all of it again. With a checkpoint saved after each step, the run resumes at step 8. Frameworks give you that half.
+Checkpointing saves only finished steps, and on its own it causes that duplicate even as it saves the work a crash would lose. Take a product-listing pipeline that turns a supplier's spreadsheet row into a storefront page in nine steps: ingest the feed, fill in missing attributes, categorize, write the copy, build the page sections, set the price, assemble a launch package, polish the voice, publish. Without checkpoints, a crash at step 8 throws away seven steps of paid model work on the Aldsworth sit-stand desk, and the merchandiser who clicked *Generate listing* waits for all of it again. With a checkpoint saved after each step, the run resumes at step 8. Frameworks give you that half.
 
 The hard half is the step that was running when the process died. A checkpoint is written between steps, so what the running step had already done to the outside world is not in it. Step 7 assembles the launch package, and one of its deliverables is the merchant announcement email. If the process dies after the email provider accepts the send and before the checkpoint lands, the resume runs step 7 again from its first line. A deterministic program would send the identical email, and an idempotency key (a value sent with the request so the provider can recognise a repeat and act once) computed from its contents would catch it. A model asked a second time may word the email differently. If it does, the key changes with the wording, the provider sees a new request, and the merchant gets two.
 
@@ -26,17 +26,17 @@ The counter-trigger: a run that finishes in one or two model calls and writes no
 
 Checkpointing saves a run's state under a run id each time a step finishes, so a resume skips the finished steps and starts at the first unfinished one. The step that was in flight when the process stopped has no checkpoint and runs again from its start, so every step that causes a side effect needs a journal entry written before the effect, holding the exact call and its idempotency key, and on replay the step reuses that entry instead of asking the model again.
 
-![A run drawn twice, before and after a crash. First pass: step 6 finishes and is checkpointed. Step 7 asks the model, the one rounded node, for the announcement email; your code journals the call and its key, sends the email, and the process dies before step 7's checkpoint. On the resume, step 6 is skipped and step 7 runs again, finds the journal entry, never reaches the model, and resends the recorded email under the same key; the provider answers deduped and the merchant receives one email.](stopping-gracefully-replay.svg)
+![A run drawn before and after a crash. First pass: step 6 is checkpointed; in step 7 the model writes the announcement, your code journals it with its key and sends it, and the process dies before step 7's checkpoint. Resume: step 6 is skipped, step 7 finds the journal entry, skips the model, and resends under the same key; the provider dedupes and the merchant gets one email.](stopping-gracefully-replay.svg)
 
 Your code decides all of it. Checkpoint, replay, cancel and the fencing of effects (making a repeated effect harmless) are deterministic infrastructure; the model is the non-deterministic worker inside a step, and the design exists to keep its non-determinism from leaking through a restart. None of the machinery is new. Databases have logged intent ahead of effects for decades, and payment APIs have offered idempotency keys for years. What is new is a worker that, replayed, can change its mind.
 
-The core is Established. LangGraph's persistence layer saves graph state as checkpoints grouped under a thread id.[^1] Durable-execution engines such as Temporal, Restate and DBOS go further: they record each completed step, such as a model call or a tool call, with its result in a log, and on replay reuse the recorded result instead of running the step again.[^2][^3][^4] A step that was still running when the worker died runs again. Idempotency keys themselves are Standard, and Stripe's documentation is the usual reference.[^5]
+The core is Established. LangGraph's persistence layer saves graph state as checkpoints grouped under a thread id, and a resume does not recompute nodes whose writes were saved.[^1][^12] Durable-execution engines such as Temporal, Restate and DBOS record each completed step, such as a model call or a tool call, with its result, and on replay reuse the result.[^2][^3][^4] Neither records a step that was still running: put a model call and its send in one step and any engine's replay repeats both. Split the decision from the effect, or journal the effect. Idempotency keys themselves are Standard, and Stripe's documentation is the usual reference.[^5]
 
 Replay that is safe for agents is Emerging. The evidence is two 2026 papers that build attack testbeds around resumed and rolled-back agents, one of them cataloguing the ways a resume goes wrong.[^6][^7] I could not find a public postmortem of a duplicate effect caused by an agent resume. The hazard is shown in the lab and follows from how replay works, and that is as strong as the claim gets.
 
-Two questions are open. The first is whether a library checkpointer, such as LangGraph's Postgres saver, is enough in production, or whether you need a system that notices a dead worker and restarts it, which a saver inside the dead process cannot do. The second is whether replaying from an old checkpoint, which LangGraph calls time travel, is safe recovery once the run has touched the world. LangGraph's own documentation says replay re-executes the steps after the checkpoint, model and tool calls included, and that editing an old checkpoint's state creates a fork rather than rolling anything back.[^8] My position on both: a library saver is fine for runs whose effects you fence yourself; move to an engine when a dead worker that nobody restarts is unacceptable; and use time travel to debug, never to undo.
+One question is open: whether a library checkpointer, such as LangGraph's Postgres saver, is enough in production, or whether you need a system that notices a dead worker and restarts it, which a saver inside the dead process cannot do. Temporal, which sells such a system, argues the second.[^13] My position: a library saver is fine for runs whose effects you fence yourself; move to an engine when a dead worker that nobody restarts is unacceptable. Replaying from an old checkpoint, which LangGraph calls time travel, re-executes the later steps, model and tool calls included, and editing old state creates a fork.[^8] Use it to debug, never to undo.
 
-What goes in the record, its typed fields, its reducers (the functions that merge each step's update into the state) and its thread scope (which run the record belongs to), is the subject of 5.1 State, Not Memory. This chapter is about saving snapshots of that record and resuming from them.
+What goes in the record, its typed fields, its reducers (the functions that merge each step's update into the state) and its thread scope (which run the record belongs to), is the subject of 5.1 State, Not Memory.
 
 ## How to do it
 
@@ -91,7 +91,7 @@ def step_key(run_id: str, step: str) -> str:
     return f"{run_id}:{step}"
 ```
 
-A content key hashes the parameters, so it is stable only when the parameters are, and on a model-written email they may not be. A step key names the step, so it survives the replay. Against a receiver that compares parameters, it turns a silent duplicate into a loud failure: Stripe's v1 API compares a reused key's parameters with the original request's and returns an error if they differ.[^5] A loud failure beats a duplicate email, but the step is stuck: each retry asks the model again and is rejected again, so something has to hold the first attempt's parameters.
+A content key hashes the parameters, so it is stable only when the parameters are, and on a model-written email they may not be. A step key names the step, so it survives the replay. Against a receiver that compares parameters, it turns a silent duplicate into a loud failure: Stripe's v1 API compares a reused key's parameters with the original request's and returns an error if they differ.[^5] A loud failure beats a duplicate email, but the step is stuck: each retry asks the model again and is rejected again, so something has to hold the first attempt's parameters, and the rejection should reach the loop as a typed error it can act on.
 
 ```python
 def journaled_send(saver: Saver, receiver: Receiver, run_id: str,
@@ -102,7 +102,7 @@ def journaled_send(saver: Saver, receiver: Receiver, run_id: str,
     return receiver.send(step_key(run_id, step), saver.journal[step])
 ```
 
-The journal entry is written before the send. On replay the step finds it and sends the recorded parameters under the same key, so the receiver sees an exact repeat and dedupes it, and the model is never asked again. In the companion repo the journal is an in-memory dict; in production it has to reach durable storage before the request leaves the process, or a crash between the two loses it. Engineers who have built a transactional outbox, which writes the outgoing message in the same database transaction as the state change and sends it afterwards, will recognise the shape.
+The journal entry is written before the send. On replay the step finds it and sends the recorded parameters under the same key, so the receiver sees an exact repeat and dedupes it, and the model is never asked again. In the companion repo the journal is an in-memory dict; in production it has to reach durable storage before the request leaves the process, or a crash between the two loses it. If a later step needs the send's result, such as a message id, the journal must store the outcome too, unless the receiver replays its original response for a repeated key, as Stripe's v1 API does.[^5]
 
 The receiver and the model are the companion repo's offline stand-ins: a provider that dedupes by key, and a model that rewords on replay.
 
@@ -151,7 +151,7 @@ The step key assumes one effect per step. Step 7 sends an email and also pushes 
 
 ### Cancel, budget stop, crash
 
-Cancel is the polite version of a crash: a stop your code chooses, at a seam it picked, with a save. Temporal separates cancellation, a request the workflow receives and can clean up after, from termination, which stops it with no cleanup, and a long-running activity learns it was cancelled only when it sends a heartbeat, a periodic still-alive report, to the server.[^9] An agent needs the same two things: a cancel flag checked between steps and inside any long tool call, and a path that finishes or abandons the current step, saves, and stops. 12-Factor Agents asks for this in its sixth factor, that you can launch, pause and resume an agent through simple APIs.[^10]
+Cancel is the polite version of a crash: a stop your code chooses, at a seam it picked, with a save. Temporal separates cancellation, a request the workflow receives and can clean up after, from termination, which stops it with no cleanup, and a long-running activity learns it was cancelled only when it sends a heartbeat, a periodic still-alive report, to the server.[^9] An agent needs the same two things: a cancel flag checked between steps and inside any long tool call, and a path that finishes or abandons the current step, saves, and stops. 12-Factor Agents' sixth factor asks for the same: launch, pause and resume through simple APIs.[^10]
 
 The three ways a run stops leave three different states:
 
@@ -159,11 +159,11 @@ The three ways a run stops leave three different states:
 - **Budget stop.** Your code stops the run when spend reaches the limit set in 8.4 Controlling Cost. Checked between steps, it is as clean as a cancel. A hard cap that kills the process mid-step leaves the same state as a crash.
 - **Crash.** The step in flight runs again on resume, and only the journal keeps its effects single.
 
-You can see this boundary on your own screen. In Claude Code, let it edit one file, have a shell command create a second file, then run `/rewind`: the documentation says file checkpoints track Claude's edits, and that a file only the shell has touched is not tracked, so the first file goes back and the second stays as it is.[^11]
+Claude Code shows the same boundary: `/rewind` restores files Claude edited, and its documentation says a file only a shell command touched is not tracked, so that file stays as it is.[^11]
 
 #### Wiring it to a provider
 
-LangGraph handles the saver and the resume: compile the graph with a checkpointer and give every run a `thread_id`, the key its checkpoints are stored under. The checkpointer does not journal side effects, so the `announce` node still needs the key and the journal from above.
+LangGraph handles the saver and the resume: compile the graph with a checkpointer and give every run a `thread_id`, the key its checkpoints are stored under. The checkpointer does not journal side effects, so the `announce` node still needs the key and the journal from above. Its durability setting decides when each checkpoint is written: `sync` before the next step starts, `async` while it runs, which a crash can lose, or `exit` only at the end.[^12] Use `sync` when steps have side effects.
 
 === "LangGraph"
 
@@ -179,7 +179,7 @@ LangGraph handles the saver and the resume: compile the graph with a checkpointe
     graph = builder.compile(checkpointer=InMemorySaver())
 
     config = {"configurable": {"thread_id": "listing-aldsworth-42"}}
-    graph.invoke({"sku": "LS-1001", "announced": False, "published": False}, config)
+    graph.invoke({"supplier_sku": "LS-1001", "announced": False, "published": False}, config)
     # After a crash, graph.invoke(None, config) resumes from the last checkpoint.
     ```
 
@@ -187,7 +187,7 @@ With a direct OpenAI or Anthropic API call, wrap it in the plain saver above.
 
 ## Gotchas
 
-1. **The world moved while the run was stopped.** A checkpoint holds the state as it was. An access token may have expired, or a person's approval aged out. On resume, re-check whatever the next step depends on: a repricer that resumes and writes a `price_cents` computed against yesterday's competitor price undercuts a price that has since moved. Do not resume a run whose single-use credentials are spent, or one whose step list a deploy has since changed, unless you migrate it deliberately.
+1. **The world moved while the run was stopped.** A checkpoint holds the state as it was. An access token may have expired, or a person's approval aged out. On resume, re-check whatever the next step depends on: a repricer that resumes and writes a `price_cents` computed against yesterday's competitor price undercuts a price that has since moved. Do not resume a run whose single-use credentials are spent, or one whose step list a deploy has since changed, unless you migrate it deliberately, and let only one worker resume a run id at a time (8.5 Locks, PII & Identity).
 
 2. **A poisoned checkpoint replays the poison.** State is input to the next step. If injected text (instructions an attacker smuggled in through a document or tool result) reached the state before the checkpoint, every resume feeds it back to the model, and the fix is to roll back to a clean checkpoint, not resume. A rollback restores local state only: effects already sent stay sent, so keep the journal outside what the rollback rewinds. One of the 2026 papers shows a rollback restoring authority the agent had already used or lost, so a spent permission works twice.[^6]
 
@@ -218,8 +218,10 @@ Save after every step with a durable saver; LangGraph and the engines hand it to
 [^7]: Wu, Li, Jiang, Niu, Wang, Zhang, "Safe to Resume? Breaking Execution Continuity of Agent Execution via Rollback," arXiv:2608.29381 (2026). Preprint; the failures are demonstrated on testbeds. <https://arxiv.org/abs/2608.29381>
 [^8]: LangChain, "Use time travel," LangGraph documentation. <https://docs.langchain.com/oss/python/langgraph/use-time-travel>
 [^9]: Temporal, "Cancellation," Python SDK documentation. <https://docs.temporal.io/develop/python/workflows/cancellation>
-[^10]: HumanLayer, "12-Factor Agents," factor 6. <https://github.com/humanlayer/12-factor-agents>
+[^10]: Dex Horthy (HumanLayer), "12-Factor Agents," factor 6, "Launch/Pause/Resume with simple APIs." <https://github.com/humanlayer/12-factor-agents/blob/main/content/factor-06-launch-pause-resume.md>
 [^11]: Anthropic, "Checkpointing," Claude Code documentation. <https://code.claude.com/docs/en/checkpointing>
+[^12]: LangChain, "Checkpointers," LangGraph documentation. <https://docs.langchain.com/oss/python/langgraph/checkpointers>
+[^13]: Ethan Ruhe, David Hyde, Brian Strauch, "LangGraph in production: Temporal's LangGraph Plugin adds Durable Execution," Temporal blog, 2026-07-16. Vendor source. <https://temporal.io/blog/temporal-langgraph-plugin-durable-execution>
 
 ## See also
 
@@ -228,7 +230,6 @@ Save after every step with a durable saver; LangGraph and the engines hand it to
 - [4.3 Human-in-the-Loop](../craft/human-in-the-loop.md), where a run pauses on a checkpoint for a person, and where approval expiry lives.
 - [3.3 Orchestrator-Workers](../composition/fan-out.md), whose model-sized fan-out is the hard case for keying effects per call.
 - [2.1 Tool Use](../the-unit/tool-use.md), whose gotcha on idempotent retries is the same discipline at the scale of one call.
-- [The Anti-Patterns Catalog](../catalogs/anti-patterns.md), for "resume without a journal".
 
 ## Further reading
 
