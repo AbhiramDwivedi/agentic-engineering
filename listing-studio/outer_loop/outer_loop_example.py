@@ -13,32 +13,19 @@ from .verifier import PriceRules
 
 client = anthropic.Anthropic()
 
-_PRICE_TOOL = {
-    "name": "propose_price",
-    "description": "Propose a price for a Listing Studio product.",
-    "input_schema": {
-        "type": "object",
-        "properties": {"price_cents": {"type": "integer"}},
-        "required": ["price_cents"],
-        "additionalProperties": False,
-    },
-}
-
 
 # --8<-- [start:outer-anthropic]
 def attempt(failures: list[str]) -> int:
     prompt = "Set price_cents for NV-ALDSWORTH-DM; a competitor sells it at 34900."
     if failures:
         prompt += " Earlier attempts were rejected: " + " | ".join(failures)
-    reply = client.messages.create(
+    reply = client.messages.parse(
         model="claude-sonnet-5-5",
         max_tokens=1024,
-        tools=[_PRICE_TOOL],
-        tool_choice={"type": "tool", "name": "propose_price"},
         messages=[{"role": "user", "content": prompt}],
+        output_format=PriceCandidate,
     )
-    block = next(b for b in reply.content if b.type == "tool_use")
-    return PriceCandidate.model_validate(block.input).price_cents
+    return reply.parsed_output.price_cents
 
 
 rules = PriceRules("NV-ALDSWORTH-DM", map_cents=39900, cost_cents=28000, min_margin=0.20)

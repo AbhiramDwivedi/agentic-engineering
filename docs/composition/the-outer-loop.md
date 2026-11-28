@@ -172,15 +172,13 @@ Only `attempt` changes between providers. To keep the controller in view, each t
         prompt = "Set price_cents for NV-ALDSWORTH-DM; a competitor sells it at 34900."
         if failures:
             prompt += " Earlier attempts were rejected: " + " | ".join(failures)
-        reply = client.messages.create(
+        reply = client.messages.parse(
             model="claude-sonnet-5-5",
             max_tokens=1024,
-            tools=[_PRICE_TOOL],
-            tool_choice={"type": "tool", "name": "propose_price"},
             messages=[{"role": "user", "content": prompt}],
+            output_format=PriceCandidate,
         )
-        block = next(b for b in reply.content if b.type == "tool_use")
-        return PriceCandidate.model_validate(block.input).price_cents
+        return reply.parsed_output.price_cents
 
 
     rules = PriceRules("NV-ALDSWORTH-DM", map_cents=39900, cost_cents=28000, min_margin=0.20)
