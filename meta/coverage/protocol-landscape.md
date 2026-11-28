@@ -8,8 +8,11 @@
 
 ## Thesis
 
-Protocol compatibility cannot establish permission to act: every remote delegation, tool call
-or purchase still needs an authority check in your harness, whatever the protocol says.
+Matching protocol versions does not authorize an action: the caller's harness must approve a
+delegation before sending it, check what comes back before acting on it, and the executor must
+enforce its own scope. Some protocols can carry an authorization request (A2A's
+authorization-required state) or signed evidence of consent (AP2 mandates); none decides for
+your side.
 Litmus: protocols carry interactions; your code owns permissions and the execution boundary;
 model-chosen delegation stays agentic and is taught in 2.5 and 9.2.
 
@@ -46,9 +49,13 @@ Ranked. Seam notes mark where neighbours stop.
    Distinguish specification lifecycle from implementation availability.
 4. **A2A: the task lifecycle.** Agent Card at `/.well-known/agent-card.json` (optional JWS
    signature); three bindings; Messages versus Tasks; artifacts versus conversational
-   messages; progress delivery; interruptions for input or authentication; rejection, failure
-   and cancellation. Requirement: show how your code turns a remote failure into structured
-   feedback for the calling model; retry and checkpoint mechanics link to Part VII. Version
+   messages; progress delivery; interruptions for input or authorization; rejection, failure
+   and cancellation. `SendMessage` blocks by default; `return_immediately` returns at once; the
+   response is a Message or a Task. Readable state labels map to v1 enum values such as
+   `TASK_STATE_INPUT_REQUIRED` and `TASK_STATE_AUTH_REQUIRED`. Requirement: show how your code
+   turns a remote failure into structured feedback for the calling model, distinguishing a
+   confirmed failure from an unknown outcome (timeout, dropped connection), which needs
+   reconciliation before any effectful resend, since send idempotency is optional; retry and checkpoint mechanics link to Part VII. Version
    provenance: release v1.0.1 (published 2026-05-28; fixes to media type, errors, TaskStatus)
    supersedes the 1.0.0 header; cite a pinned release for normative claims, not `/latest/`.
    Verdict **Emerging** (joined AAIF 2026-08-17; independent evidence of production
@@ -57,7 +64,8 @@ Ranked. Seam notes mark where neighbours stop.
    discriminator is stateful, multi-turn collaboration with a peer you cannot inspect, not an
    organisational boundary alone. Present this as editorial judgment unless comparative
    evidence turns up. Constructive answer: wrap the peer as a tool until the lifecycle
-   features are needed. Verdict **Contested** (the need, not the spec).
+   features are needed. Verdict **Emerging**; the direct-call default is labelled editorial
+   advice (no published comparison either way).
 6. **The person-facing edge.** MCP Apps (a tool declares `_meta.ui.resourceUri`; host renders
    a sandboxed `ui://` resource); A2UI (agent picks from registered components; describes
    what UI to deliver); AG-UI (an event protocol connecting agent to frontend; a different
@@ -68,9 +76,9 @@ Ranked. Seam notes mark where neighbours stop.
    checkout; AP2 (mandates) and x402/MPP (pay per request) do different jobs. Not every
    protocol proves user authorisation. UCP's relation to AP2 is conditional on the AP2
    Mandates extension (reported by review; confirm on a dated UCP spec before quoting).
-   ACP: beta, date-versioned. Verdict **Emerging**; adoption claims **Contested**.
-   Carrier: shopper assistant, as a proposed extension needing carrier approval (the bible
-   gives it no checkout powers).
+   ACP: beta, date-versioned. Verdict **Emerging**.
+   Carrier: none. The worked example is a hypothetical procurement agent, explicitly not a
+   Stockwell surface (the bible gives no surface purchasing powers).
 8. **Authorisation on the payment edge.** Mandates and signed intent are evidence; the
    decision to spend is shared between the user, validating merchant and payment parties, and
    your harness policy. Distinguish harness policy from counterparty enforcement. Links 4.3,
@@ -105,7 +113,7 @@ per-vendor SDK matrices; AG-UI streaming mechanics (6.3).
 - **Established:** authorisation stays in your harness.
 - **Emerging:** MCP 2026-07-28; A2A in practice; Agent Cards and registries; MCP Apps, A2UI,
   AG-UI; UCP, ACP, AP2, x402, MPP.
-- **Contested:** the need for A2A (editorial); commerce adoption and "winner" claims.
+- **Contested:** none asserted. When to prefer A2A over a wrapped API is editorial advice.
 - **n/a:** the edge-map framing.
 
 ## Search terms and aliases (author sign-off needed)
@@ -168,7 +176,7 @@ Checkout scale-back reports.
 1. Does 2.4 get a migration note for 2026-07-28, or does 9.3 carry the one caveat only?
 2. Include MPP beside x402, or narrow the selection criteria and say why?
 3. May the shopper assistant gain checkout powers as a carrier extension?
-4. Sign off the alias line and the "Contested" verdict on A2A need.
+4. Sign off the alias line, and the post-draft removal of the "Contested" verdict on A2A need (now Emerging, with the direct-call default labelled editorial advice).
 
 ## Map review (Stage 1.5)
 
@@ -247,3 +255,25 @@ Cold-reader:
 9. Stablecoin, FIDO, maturity vocabulary: stablecoin glossed; FIDO clause cut from the body (kept in the footnote); the vocabulary is defined on the labelling page. Softened.
 
 Second-engine review: its findings address the map and were dispositioned in the Map review (Stage 1.5) above; no further findings at this stage.
+
+## Second-engine review (post-draft)
+
+An independent review of the finished chapter and this map raised 15 findings (2 blocker, 9 major, 4 minor). Each was checked against the primary source before it was applied. Ten were accepted, five accepted with modification, and none rejected outright.
+
+1. **Blocker: the authority check sat only on the return path.** Accepted. A check on the reply cannot prevent the opening's purchase. The chapter now checks authority twice, before an effectful request is sent and again before a reply is acted on. The lede, opening, definition, alt text, walkthrough, authority-check subsection, In short and diagram were all updated. Detailed enforcement points to 2.6.
+2. **Blocker: "nothing in the protocol could have" overstated the claim.** Accepted. The A2A v1.0.1 specification defines in-task authorization (`TASK_STATE_AUTH_REQUIRED`), and AP2 carries signed mandates. The thesis above is narrowed to "matching versions does not authorize an action", and the chapter now says some protocols can carry an authorization request but none decides for your side.
+3. **Major: `SendMessage` behaviour and state names.** Accepted. The pinned protocol definition makes sending blocking by default, offers `return_immediately`, and returns either a Task or a Message; the enum values are `TASK_STATE_*`. The walkthrough and the peer-edge paragraph now say so, and Must-cover 4 is corrected.
+4. **Major: unknown outcome missing from the failure contract.** Accepted with modification. The specification makes send idempotency optional (MAY). A step for timeouts and dropped connections now says the outcome is unknown and requires reconciliation before any resend. The cancellation caveat was left out for the word budget; retry mechanics stay with 7.1.
+5. **Major: context cost removed at Stage 5.** Accepted. One sentence in the resource edge restores the token and window cost and the mitigation (smallest tool set, on-demand loading, filtered results), cited to Anthropic's "Code execution with MCP" (2025-11-04), with links to 1.5 and 2.4.
+6. **Major: "Contested" asserted without a cited dispute.** Accepted with modification. Contested is removed from the table, the chapter-meta line, the diagram and this map's maturity summary. A2A and the commerce protocols stay Emerging, and the direct-call default is labelled as the book's editorial advice. This revises Stage 1.6 ruling 1 in part, so it goes on the author's checklist.
+7. **Major: the repricer was given purchasing powers.** Accepted. The carrier bible gives the repricer price adjustment only. The worked example is now a hypothetical procurement agent, explicitly not a Stockwell surface, and the callout says Stockwell has no surface on the A2A or payment rows. The bible is not edited.
+8. **Major: unsupported numbers in the policy sketch, and no spend input for a period cap.** Accepted. The amounts, caps and expiry date are removed. The sketch now lists the inputs qualitatively, adds a ledger of spend placed or reserved in the period, and separates the check before sending from the check on the reply.
+9. **Major: "a rogue peer gains little".** Accepted. The credential paragraph now states the residual authority (repeated orders with that supplier up to the cap, until expiry) and points to 8.5.
+10. **Major: native app versus web frontend conflated layers.** Accepted. A2UI's overview lists web among its renderers and names AG-UI, A2A, MCP or WebSockets as transports. The person-facing edge now separates what to draw from how events travel; the table row and the diagram lane were updated.
+11. **Major: "SDK and host support lag" uncited.** Accepted with modification. No dated support matrix was found, so the cell now reads as a check to perform: verify each SDK and host you depend on.
+12. **Minor: reader-verifiable anchor missing.** Accepted. The MCP Apps overview shows an Excalidraw app running in Claude; one clause now points to it.
+13. **Minor: MCP detail scattered, policy sketch too deep, table belongs in a catalog.** Accepted with modification. Resource-edge revision detail and a duplicate gotcha clause were trimmed, and the sketch was reduced to inputs with a pointer to 2.6. Moving the table to a catalog is rejected: catalog pages are out of scope for this pass, and the table is the chapter's decision artefact (Stage 1.6 ruling 2).
+14. **Minor: unpinned lifecycle source, undated AP2 rename, shortened titles.** Accepted with modification. Lifecycle claims now cite the specification at release tag v1.0.1, and the unpinned "Life of a Task" source is dropped. Titles are corrected to "A2A joins AAIF's open agentic stack" and "Introducing the Machine Payments Protocol". No dated AP2 release comparison was found, so the rename gotcha now says "the site as read in 2026-11".
+15. **Minor: deprecation read as scheduled removal.** Accepted. Both MCP deprecation sentences now say "eligible for removal", and actual removal is a maintainer decision.
+
+To stay inside the 2,800-word ceiling after these additions, the trigger list was folded into one sentence, and the membership-count gotcha, the UCP capability-drop clause and some restated detail were cut.
