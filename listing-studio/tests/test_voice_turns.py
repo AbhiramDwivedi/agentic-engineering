@@ -97,3 +97,32 @@ def test_package_has_no_provider_imports():
         src = f.read()
     for name in ("langgraph", "openai", "anthropic"):
         assert f"import {name}" not in src
+
+
+def test_second_speech_start_while_paused_does_not_overcount():
+    t = _taker()
+    _speaking(t)
+    t.clock.advance(1000)
+    t.vad("speech_start")
+    t.clock.advance(100)
+    t.vad("speech_start")          # a second start while playback is paused
+    t.clock.advance(200)
+    t.tick()
+    assert t.history == ["it should heat a [interrupted]"]
+
+
+def test_interrupt_before_first_word_has_no_leading_space():
+    t = _taker()
+    _speaking(t)
+    t.clock.advance(100)           # under 250 ms: no word played yet
+    t.vad("speech_start")
+    t.clock.advance(300)
+    t.tick()
+    assert t.history[-1] == "[interrupted]"
+
+
+def test_speak_resets_pause_state():
+    t = _taker()
+    t._paused_at, t._paused_played = 5, 9
+    t.speak(["hi"], 250)
+    assert t._paused_at is None and t._paused_played == 0

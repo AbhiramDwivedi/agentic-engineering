@@ -67,6 +67,7 @@ class TurnTaker:
         """Start playing a reply, word by word."""
         self._words, self._ms_per_word = words, ms_per_word
         self._started_at, self._paused_total = self.clock.now_ms, 0
+        self._paused_at, self._paused_played = None, 0
         self.state = State.AGENT_SPEAKING
 
     def finish(self) -> None:
@@ -111,6 +112,8 @@ def tick(t: "TurnTaker") -> None:
 
 # --8<-- [start:voice-bargein]
 def pause_playback(t: "TurnTaker", now: int) -> None:
+    if t._paused_at is not None:
+        return   # already paused: a second speech_start must not reset the clock
     t._paused_at = now
     t._paused_played = now - t._started_at - t._paused_total
 
@@ -123,7 +126,7 @@ def resume_playback(t: "TurnTaker", now: int) -> None:
 def interrupt(t: "TurnTaker") -> None:
     """A real barge-in: stop, and record only what the user heard."""
     heard = t._words[: t._paused_played // t._ms_per_word]
-    t.history.append(" ".join(heard) + " [interrupted]")  # honest truncation
+    t.history.append(" ".join(heard + ["[interrupted]"]))
     cancel_pending_tool(t)
     t._paused_at = None
     t.state = State.USER_SPEAKING

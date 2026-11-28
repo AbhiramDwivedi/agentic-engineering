@@ -4,16 +4,18 @@
 > academic, practitioner/framework docs, everyday-engineer gotchas, security, incidents,
 > skeptical read, alias sweep. Review and trim **Must-cover**; that sets the scope.
 
-**Thesis (one sentence).** A voice agent fails on turn detection, barge-in truncation and audio
-transport before model quality shows up, so a cascaded streaming pipeline is the default
-whenever inspectable control and predictable cost matter more than prosody.
+**Thesis (one sentence).** A voice agent is judged on turn-taking, barge-in truncation and
+latency before reply quality shows up, so keep turn control in tested code and default to a
+cascaded streaming pipeline, whose text checkpoint you can inspect, until prosody or the last few
+hundred milliseconds are worth losing it.
 
 **Budget:** Standard pattern, ~2,000 to 2,800 prose words. **Grounding:** companion repo plus
 research (no production claim).
 
-**Litmus.** Your code decides transport, echo control, fixed-timeout VAD, playback flushing and
-truncation offsets. The model decides semantic end-of-turn, overlap and backchannel handling in
-native S2S or full-duplex, and which tool to call.
+**Litmus.** Your code decides fixed-timeout endpointing, barge-in thresholds, playback flushing
+and truncation offsets (transport and echo control are plumbing, not structural decisions). The
+model decides the reply, which tool to call, semantic end-of-turn where enabled, and overlap and
+backchannel handling in full-duplex models.
 
 ## The mental model
 
@@ -30,17 +32,16 @@ Ranked. `[+]` = new content (the chapter is a stub).
    decomposed into endpointing wait, STT finalisation, LLM first token, TTS first byte, network
    and playback buffering. Measure median and p95; measure the filler ("I'm checking")
    separately from the useful answer. Human baseline: Stivers et al., PNAS 2009
-   (doi:10.1073/pnas.0903616106), transitions across 10 languages peak within 200 ms. Do not
+   (doi:10.1073/pnas.0903616106), across 10 languages. Do not
    freeze a "feels broken above N seconds" rule. *Skip it:* you tune the model while endpointing
    dominates. **Established** (as method). (OpenAI voice-agents guide; Stivers.)
 2. **Turn detection and VAD** `[+]`: VAD finds speech, not finished thoughts. Three layers:
    silence-timeout (`server_vad`: `threshold`, `prefix_padding_ms`, `silence_duration_ms`),
    semantic end-of-turn (`semantic_vad` with `eagerness`; LiveKit turn detector; Pipecat Smart
    Turn), manual/push-to-talk. Short timeout cuts people off, long feels slow. Gemini's docs warn
-   that very short silence settings can split one utterance (verify the exact field name,
-   `silenceDurationMs`, on the Live API page). **Established** (VAD), **Emerging** (learned
+   that very short silence settings can split one utterance. **Established** (VAD), **Emerging** (learned
    end-of-turn). (OpenAI realtime-vad; Gemini Live; LiveKit turns; Smart Turn README.)
-3. **Barge-in and an honest transcript** `[+]`: stop playback, flush queued audio, truncate the
+3. **Barge-in and transcript truncation** `[+]`: stop playback, flush queued audio, truncate the
    conversation to what was heard. OpenAI WebSocket: you send `conversation.item.truncate` with
    `audio_end_ms`; on WebRTC and SIP the server truncates unplayed audio. Gemini discards the
    cancelled generation and sends `interrupted`. Twilio `clear` plus `mark` show what never
@@ -48,9 +49,12 @@ Ranked. `[+]` = new content (the chapter is a stub).
    `min_words`, `resume_false_interruption`. *Skip it:* the model "remembers" saying what the
    user never heard. **Established** (playback flush), **Emerging** (transcript truncation,
    false-interruption resume). (OpenAI realtime-conversations; Gemini Live; LiveKit turns.)
-4. **Speech-to-speech versus cascaded** `[+]`: S2S (OpenAI `gpt-realtime`, Gemini Live) buys
+4. **Speech-to-speech versus cascaded** `[+]`: S2S (OpenAI Realtime API, Gemini Live) buys
    latency and prosody; cascaded (STT, text LLM, TTS) buys inspectable text, model choice,
-   per-stage swap, checks before speech. OpenAI frames it as control versus integration and
+   per-stage swap, checks before speech. A cascade is only fast when it streams: STT passes words
+   as they settle, and the model's streamed text is gathered into sentences for TTS (Pipecat's
+   text aggregation), so the first sentence plays while the rest generates. Strip markdown and
+   URLs before speech. OpenAI frames it as control versus integration and
    suggests chained when "each stage needs to be visible or replaceable". Contest "S2S is the
    only viable design": Pipecat and LiveKit are built on streaming cascaded pipelines and host
    S2S too. Third shape: full-duplex (Moshi, arXiv:2410.00037, Défossez, Mazaré, Orsini, Royer,
@@ -66,8 +70,12 @@ Ranked. `[+]` = new content (the chapter is a stub).
    capture offers it, raw WebSocket pipelines must supply it (verify against MDN/WebRTC; the
    OpenAI WebRTC page is silent on AEC). SIP: OpenAI sends `realtime.call.incoming`, you
    accept or reject, then control over WebSocket by `call_id`; webhooks repeat, so deduplicate.
-   Twilio Media Streams: `audio/x-mulaw`, 8000 Hz, mono, base64; DTMF inbound only. Resample
-   8 kHz mu-law to model rates. Pipecat (BSD-2) and LiveKit Agents are the public frameworks
+   Twilio Media Streams: `audio/x-mulaw`, 8000 Hz, mono, base64; `dtmf` events (bidirectional
+   streams, inbound only). Pass mu-law through where the provider accepts it (OpenAI Realtime
+   `audio/pcmu`; SIP negotiates the format) and convert only for a stage that needs PCM. Exits:
+   DTMF for exact digits; transfer to a human (OpenAI SIP `refer`, which becomes `Refer-To`);
+   a silence watchdog that reprompts, then ends the call (practitioner advice, no primary
+   source). Pipecat (BSD-2) and LiveKit Agents are the public frameworks
    that wrap this; named plainly, not endorsed. **Standard** (WebRTC, SIP as protocols),
    **Emerging** (vendor SIP bridges, framework APIs). (OpenAI realtime-webrtc, realtime-sip;
    Twilio media-streams; docs.pipecat.ai; docs.livekit.io/agents.)
@@ -75,12 +83,12 @@ Ranked. `[+]` = new content (the chapter is a stub).
    talking while it runs, or (GPT-Live) delegate to a backend. OpenAI flow: function call item
    with `call_id`, you send `function_call_output`, then `response.create`. A barge-in can
    cancel a pending call (Gemini says so), so tools must be idempotent or confirmed before side
-   effects; return structured errors the model can speak around. **Established** (tool use),
+   effects; return structured errors the model can speak around. **Standard** (tool use),
    **Emerging** (async/delegated). (OpenAI realtime-conversations; Gemini Live.)
-7. **Economics, structurally** `[+]`: two billing shapes. Token-billed (`gpt-realtime`,
-   Gemini Live): audio tokens (user about 1 token per 100 ms per OpenAI; verify the assistant
-   rate), the conversation is resent each response so later turns cost more, caching is
-   best-effort, truncation settings trade cost against memory. Duration-billed (GPT-Live):
+7. **Economics, structurally** `[+]`: two billing shapes. Token-billed (OpenAI Realtime,
+   Gemini Live): audio tokens, the conversation is resent each response so later turns cost more, caching is
+   best-effort, and truncation busts the cache from the cut onward, so truncate in coarse chunks
+   (`retention_ratio`, e.g. 0.8) rather than every turn. Duration-billed (GPT-Live):
    per-second active and standby rates, backend calls billed separately, and creating a WebRTC
    session bills 15 seconds while it initialises, credited once it runs. Cascaded: STT plus
    LLM tokens plus TTS. **No dollar figures in prose**; point to the live pricing pages and 8.4.
@@ -90,7 +98,7 @@ Ranked. `[+]` = new content (the chapter is a stub).
    compression audio-only sessions are limited to 15 minutes and audio+video to 2; a connection
    lives about 10 minutes and you get a `GoAway` with `timeLeft`; sliding-window context
    compression and session resumption (tokens valid 2 hours) extend it. OpenAI: a Realtime
-   session lasts at most 60 minutes; SIP calls ring 3 min, last 2 h (from earlier read, verify).
+   session lasts at most 60 minutes;
    Plan reconnection and carry-over. **Emerging** (compression, resumption); limits are **n/a**.
 9. **Evaluating voice** `[+]`: transcripts hide timing failures. Test turn-taking
    deterministically (fake clock, scripted VAD events) and measure latency on real calls.
@@ -125,7 +133,9 @@ video, music; voice cloning and TTS quality comparisons.
 
 voice agents; realtime agents (OpenAI Realtime API); speech-to-speech, S2S, versus "chained"
 architecture (OpenAI voice-agents guide); spoken dialogue models (Full-Duplex-Bench title);
-full-duplex (Moshi). Google ADK and Gulli names not yet swept; author sign-off on any alias.
+full-duplex (Moshi). Google ADK: "live agents", "bidirectional streaming" (adk.dev/live).
+Gulli and Nawalgaria, *Building AI Agents* (2026), ch13 Multimodal and Voice Agents: "real-time
+voice agents", "bidirectional audio". Author sign-off on any alias in the chapter line.
 
 ## Reader-verifiable anchors
 
@@ -136,40 +146,31 @@ full-duplex (Moshi). Google ADK and Gulli names not yet swept; author sign-off o
 
 ## Incidents
 
-Public, press-reported, not postmortems. McDonald's ended its IBM drive-thru voice test in 100+
-restaurants (CNBC, 2024-06-17; no technical reason given). Taco Bell reconsidered voice AI at
-busy drive-thrus in 2025 after viral clips (one showed 18,000 waters); its CDTO Dane Mathews
-spoke to it, and parent Yum reported 2 million+ orders across 300+ stores, so it did not drop
-it. Lessons: noisy-channel STT, unbounded tool arguments (2.1, 4.4), no loop detection. Cite
-the press, not the AI Incident Database, until opened. No "From production:" callout.
+Press-reported drive-thru voice trials only, no postmortems; cut at Stage 1.6 (ruling 5). No
+"From production:" callout.
 
 ## Carrier
 
 Shopper assistant voice channel ("will this heat my 200 sq ft garage?"): catalog lookup is a
 tool, filler while it runs, barge-in cancelling an uncommitted action. The carrier bible lists
-the shopper assistant without a voice channel; amend the bible first (open question).
+the shopper assistant without a voice channel; the chapter frames a voice channel as a hypothetical (ruling 2).
 
 ## Code seam
 
-New small package `listing-studio/voice_turns` (name to confirm at the code stage): a pure
-turn-taking state machine (idle, user_speaking, endpointing, agent_thinking, agent_speaking,
-interrupted) driven by scripted VAD events and an injected fake clock. Asserts endpointing
+New small package `listing-studio/voice_turns`: a pure
+turn-taking state machine (idle, user_speaking, endpointing, agent_thinking,
+agent_speaking) driven by scripted VAD events and an injected fake clock. Asserts endpointing
 timeout, barge-in truncation point (ms actually played), false-interruption resume, tool-call
 cancel on interrupt. No audio, no network, CI-safe. The chapter must say it models the logic,
 not the signal path.
 
 ## Named-idea candidates
 
-None needed; barge-in and endpointing are canon. Possible plain label: "honest truncation".
-Author decides.
+None; barge-in and endpointing are canon (Stage 1.6 ruling 7 excludes coinage).
 
 ## Open questions for the author
 
-1. Amend carrier-bible section 5 to give the shopper assistant a voice channel?
-2. Accept the split maturity verdict, or force one word?
-3. Keep item 9, or fold it into the code seam and 4.2?
-4. Approve `voice_turns` as the new package?
-5. Is the Taco Bell and McDonald's material worth a paragraph given it is press, not primary?
+Resolved at conservative defaults by the Stage 1.6 rulings below; the author confirms in the PR.
 
 ## Sources
 
@@ -178,7 +179,7 @@ realtime-webrtc, realtime-sip, voice-agents, voice-latency-cost; pricing page. G
 and session management (aistudio.google.com/docs/live-api). Pipecat docs; Smart Turn
 (github.com/pipecat-ai/smart-turn); LiveKit agents turns. Twilio media-streams. arXiv:2410.00037,
 2604.14604, 2607.28165, 2503.04721. Stivers et al. 2009 (abstract via secondary summary; PNAS
-returned 403). CNBC 2024-06-17; TechSpot and PYMNTS on Taco Bell.
+returned 403).
 
 ## Map review (Stage 1.5)
 
@@ -193,7 +194,7 @@ Reviewer: an independent second model. Each finding verified against the page or
 7. "None found" incidents: accepted-modified; McDonald's date corrected to June 2024 per CNBC, bacon-on-ice-cream claim dropped as unsourced.
 8. Maturity verdicts: accepted-modified; split verdict adopted, frameworks and SIP bridges downgraded, vendor session and rate limits carry no maturity verdict.
 9. Frozen pricing and unverified sources: accepted; prices removed, Moshi authors and 160/200 ms confirmed, narrowband claim cut.
-10. Confidentiality and carrier bible: accepted; masking sentence and callout prompt removed, bible amendment raised.
+10. Confidentiality and carrier bible: accepted; out-of-scope production-callout framing removed, carrier-bible amendment raised.
 11. Named ideas and open questions: accepted; both sections added.
 12. SDK names and URL: accepted-modified; LiveKit `min_duration` and `min_words` were already right under `interruption`, `resume_false_interruption` confirmed; the ai.google.dev URL 301s to aistudio.google.com, so the map's URL stands; `silenceDurationMs` left as verify.
 13. Aliases: accepted-modified; narrowed to chapter-level, unsourced Google ADK names withheld.
@@ -267,3 +268,25 @@ Sources: prose critique (PC), fact check (FC), cold read (CR), independent secon
 - SE16, Twilio "resample before a model sees it" is absolute: fixed, converted only when the model expects another format (OpenAI's guide describes 24 kHz PCM).
 - SE15b, [^14]'s page title is now "Cost optimization": fixed (checked on the page), along with the credit sentence.
 - SE17, too many listings, and diagram values not marked as examples: partly fixed. The alt text and SVG description mark 700 and 300 ms as test values; the listings stay because the sync test pins them.
+
+## Second-engine review (post-draft)
+
+An independent review of the finished chapter, code and map. Each finding was checked against the cited page, the companion code or this map before it was acted on. The measured budget before the pass was 2,798 argued words, not the 2,616 the review assumed, so every addition was paid for with a cut.
+
+1. Thesis "so" is a non-sequitur; cascaded default absent from the opening: accepted-modified. The map thesis now ties the timing failures to keeping turn control in tested code and defaulting to a cascade for its inspectable text. The chapter states the default in the maturity paragraph ("Established, and they are the default") and in *In short*; it is not added to the opening, for budget. Author checklist (ruling 1 kept the thesis).
+2. "Truncate history hard" contradicts the cost guide: accepted. The guide says truncation busts the cache and offers `retention_ratio`; the chapter now says to truncate in large chunks because every cut busts the cache, and item 7 records `retention_ratio`.
+3. What makes a cascade stream, and speech-safe text: accepted-modified. One short paragraph plus item 4. Pipecat's pipeline guide documents gathering the model's text into sentences for TTS; the OpenAI guide does not cover streaming mechanics, so it is not cited for them. Stripping markdown and URLs is stated as advice.
+4. Silence watchdogs, DTMF, transfer: accepted-modified. One sentence: Twilio `dtmf` events (bidirectional streams, inbound track) and the OpenAI SIP `refer` call are both confirmed. The silence watchdog stays in item 5 as practitioner advice; no primary source was found.
+5. LiveKit `realtime_llm` misdescribed: accepted. The turns page defines it as relying on a realtime model's own detection; the sentence now says that.
+6. Mu-law resampling claim: accepted-modified. OpenAI's Realtime guide shows `audio/pcmu` in a `session.update`, and its SIP guide says SIP negotiates the format; the chapter now passes mu-law through where it is accepted and converts only for a PCM stage. No 8 kHz claim is made about OpenAI.
+7. Top-line verdict and tool-use label: accepted-modified. Item 6 now says Standard (tool use), matching the quick reference. The single Emerging top line is unchanged: it is the conservative default of ruling 1, and the split is argued in the prose. Author checklist.
+8. Litmus drift: accepted-modified. Both lines now list control decisions (fixed-timeout endpointing, barge-in thresholds, flushing, truncation offsets) against the model's (reply, tool calls, semantic end-of-turn where enabled, full-duplex overlap); the map notes transport and echo as plumbing.
+9. Alias sweep: accepted-modified. Google ADK ("live agents", "bidirectional streaming") and Gulli and Nawalgaria (chapter 13, not chapter 3: "real-time voice agents", "bidirectional audio") are recorded above. The chapter alias line is unchanged pending author sign-off. `session.update` is not restored, for budget; the chapter names `audio/pcmu`, and Gotcha 4's speaker-before-headset test stays as the reader check.
+10. Test path missing `listing-studio/`: accepted, fixed.
+11. Short citation in `[^13]`: accepted; first initial and full title added from the arXiv record.
+12. Frozen 69.10% figure in the body: accepted. The body is now qualitative; the figure, target and benchmark (AudioAgentSecurity) moved to `[^13]`.
+13. State-machine edge cases and the leftover comment: accepted, for the code step. All three bugs were confirmed by reading the code. No prose change here, because the comment sits in a synced listing.
+14. Gloss, docstring, part index, map state, SVG labels: accepted-modified. The shopper assistant is glossed; the `interrupted` state is dropped from the code seam; the package docstring goes to the code step. The part index keeps `(planned)` like every other unmerged Part 6 entry, for the post-merge index pass. The SVG duty labels are unchanged: an "e.g." prefix risks overflowing the 11 px labels in their boxes, and the alt text and description already mark the values as test values.
+15. Map-log wording and body overage: accepted-modified. Review item 10 is reworded. The body lost the cut incidents paragraph, the unverified SIP and token-rate figures, the Stivers number, the resolved open questions and the coinage candidate; it sits near 1,600 words because findings 2 to 4 added content.
+
+To fund the additions, the chapter also lost Gotcha 6 (session limits, already covered in *How to do it*) and a few repeated sentences. It stays under the 2,800-word ceiling.

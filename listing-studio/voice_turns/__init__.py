@@ -1,1 +1,1 @@
-"""Voice turn-taking for the shopper assistant (chapter 6.4)."""
+"""Voice turn-taking for a hypothetical shopper-assistant voice channel (chapter 6.4)."""
