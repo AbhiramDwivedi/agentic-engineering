@@ -18,6 +18,8 @@ def mask_observations(history: list[Message], keep_last: int, archive: dict) -> 
     out = []
     for i, m in enumerate(history):
         if i in old:
+            if m.result_id is None:
+                raise ValueError("a tool result needs a result_id to be masked")
             archive[m.result_id] = m.content  # the full text stays recoverable by key
             m = m.model_copy(update={"content": f"[result masked; archive key {m.result_id}]"})
         out.append(m)
@@ -52,11 +54,16 @@ def compact(history: list[Message], summarize: Callable[[list[Message]], str],
     """Rung 3: summarize the middle. Triggers on the token estimate, archives the
     full history first, keeps pins and the last keep_last messages, and returns the
     history unchanged if the summarizer raises, returns nothing or refuses."""
+    if keep_last <= 0:
+        raise ValueError("keep_last must be at least 1")  # history[-0:] would keep everything
     if estimate_tokens(history) <= budget_tokens:
         return history
     archive["history"] = [m.model_dump() for m in history]
-    recent = history[-keep_last:]
-    older = history[:-keep_last]
+    cut = max(len(history) - keep_last, 0)
+    while cut > 0 and history[cut].role == "tool":
+        cut -= 1  # a kept tool result must keep the call it answers
+    recent = history[cut:]
+    older = history[:cut]
     try:
         summary = summarize([m for m in older if not m.pinned])
     except Exception:

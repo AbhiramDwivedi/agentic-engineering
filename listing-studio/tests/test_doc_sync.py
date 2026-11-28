@@ -244,6 +244,9 @@ COMPACTION_ANCHORS = {
     "compaction-compact": "ladder.py",
     "compaction-state":   "state.py",
     "compaction-probe":   "probe.py",
+    "compaction-provider-langgraph": "compaction_langgraph.py",
+    "compaction-provider-responses": "compaction_responses.py",
+    "compaction-provider-anthropic": "compaction_anthropic.py",
 }
 
 

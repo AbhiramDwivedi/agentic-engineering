@@ -84,3 +84,36 @@ def test_trigger_is_the_token_estimate_not_message_count():
     assert compact(many_short, fake_summarizer, BUDGET, KEEP, {}) == many_short
     one_long = [Message(role="user", content=" ".join(["w"] * 500)), Message(role="user", content="end")]
     assert compact(one_long, fake_summarizer, BUDGET, 1, {}) != one_long
+
+
+def test_compact_cuts_on_a_turn_boundary():
+    h = build_session()
+    c = compact(h, fake_summarizer, 120, 3, {})
+    recent = c[2:]  # after the pin and the summary
+    assert recent[0].content == "Reading supplier row 11." and recent[0].role == "assistant"
+    assert len(recent) == 4  # keep_last=3 cut back one message to land on the call
+    for i, m in enumerate(c):
+        if m.role == "tool":
+            assert c[i - 1].role == "assistant"
+
+
+def test_compact_rejects_nonpositive_keep_last():
+    import pytest
+    for k in (0, -1):
+        with pytest.raises(ValueError):
+            compact(build_session(), fake_summarizer, 120, k, {})
+
+
+def test_masking_a_tool_result_without_an_id_raises():
+    import pytest
+    h = [Message(role="tool", content="x"), Message(role="tool", content="y", result_id="r2")]
+    with pytest.raises(ValueError):
+        mask_observations(h, 1, {})
+
+
+def test_provider_illustrations_compile():
+    import os
+    import py_compile
+    pkg = os.path.join(os.path.dirname(__file__), "..", "compaction")
+    for f in ("compaction_langgraph.py", "compaction_responses.py", "compaction_anthropic.py"):
+        py_compile.compile(os.path.join(pkg, f), doraise=True)
