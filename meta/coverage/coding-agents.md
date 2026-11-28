@@ -39,16 +39,19 @@ pointers to siblings.
    timeout and permission denial, with bounded diagnostics and whether state changed; retry
    mechanics link to 2.5/3.7. **Established.** (SWE-agent sections 2-3; Yang et al., 2024-05-06.)
 3. **The instructions file, and what it is not** - CLAUDE.md / AGENTS.md carry build and test
-   commands. Docs call it "context, not enforced configuration"; target under 200 lines. Cover
+   commands and non-standard conventions the agent cannot discover. Docs call it "context, not enforced configuration"; target under 200 lines. Cover
    which file applies in a monorepo, nested precedence, and how to check it loaded or conflicts
-   (vendor-specific). Evidence it can hurt: context files "do not generally improve task
+   (vendor-specific; Claude Code says conflicting files may be resolved arbitrarily). Evidence it can hurt: context files "do not generally improve task
    success", over 20% more inference cost, human-written beat generated. **Established**
    (practice); **Emerging** (what makes one help). (Claude Code memory docs; agents.md;
    arXiv:2602.11988, Gloaguen et al.) Seam: 5.1, 1.5 context; 2.3 skills.
 4. **Hooks and permissions: enforce, do not ask** - a `PreToolUse` hook exiting 2 blocks that
    call and stderr goes back to the model. Scope it: the guarantee covers the matched tool
    only; a path check on edit tools does not stop a subprocess write; any exit other than 0 or 2
-   does not block unless `onFailure: "block"` is set; timeouts do not block by default.
+   does not block unless `onFailure: "block"` is set; timeouts do not block by default; a script
+   whose parser fails can still exit 0, so it must fail closed itself; exit 0 with a JSON denial
+   also blocks. The sandbox writes anywhere in the working directory by default; `denyWrite`
+   covers sandboxed shell writes, and a rerun outside the agent's writable environment backs it.
    Permission rules: deny, ask, allow, first match wins. **Established.** (Claude Code hooks,
    permissions pages.) Seam: 2.6, 4.3, 4.4.
 5. **Plan, then act** - read-only first, approve the plan, then edit; 3.6 with a human at the
@@ -66,7 +69,9 @@ pointers to siblings.
    trifecta. Run tests inside an enforced, disposable boundary with scoped credentials; treat
    config, build scripts and hooks as executable, not ordinary edits. GitHub's cloud agent
    pushes to one branch (the PR branch if invoked by `@copilot` on a PR, else `copilot/`) with
-   a default firewall. **Established** risk. (Willison 2025-06-16; OWASP LLM01/LLM06; GitHub
+   a default firewall that covers Bash-tool processes only and can be bypassed: risk reduction,
+   not a removed channel. `-p` treats the folder as trusted and runs repository hooks with full
+   user permissions outside the sandbox; review `.claude/` or disable hooks first. **Established** risk. (Willison 2025-06-16; OWASP LLM01/LLM06; GitHub
    docs, responsible use of agents.) Seam: 4.6 theory, 9.4 sandbox.
 8. **Gate the irreversible action** - ask on push, deploy, destructive git, database and cloud
    calls; separate dev and prod credentials. Edits and test runs are free only inside item 7's
@@ -111,8 +116,8 @@ exists. Fleets, spec-first workflows and repo memory carry no verdict until indi
 
 ## Aliases
 
-Synonyms: coding agents, CLI agents, agentic coding (stub), autonomous software engineer
-(vendor marketing; contest by the litmus). Related terms, not synonyms: AI pair programmer
+Synonyms: coding agents, agentic coding (stub). Interface categories, not synonyms: CLI agents,
+IDE agents. Marketing label: autonomous software engineer (contest by the litmus). Related terms, not synonyms: AI pair programmer
 (broader), vibe coding (a mode of use, coined by Karpathy; Willison distinguishes it from
 reviewed AI-assisted coding), spec-first, AGENTS.md, rules files, headless mode and `claude -p`,
 `/loop`, harness engineer (operator role, 2.6).
@@ -133,16 +138,17 @@ Each labeled by evidence status.
 - **Amazon Q Developer extension, July 2025 (CVE-2025-8217).** Vendor bulletin AWS-2025-015: a
   broadly scoped token let an attacker merge malicious code into 1.84.0; AWS says it did not
   execute. A supply-chain case; the CLI `--trust-all-tools` lesson is separate.
-- **Cursor CurXecute, CVE-2025-54135 (Aim Labs, 2025-08).** Researcher disclosure: a crafted
-  Slack message retrieved through MCP led to an MCP config write and execution before approval;
-  fixed in 1.3.9. A demonstrated exploit, not observed customer harm. Repository-file entry
+- **Cursor, CVE-2025-54135 (advisory GHSA-4cxx-hrm3-49rm, 2025-08-02, credits hxofir-a and
+  MaccariTA).** Indirect prompt injection could write an MCP config file without approval and
+  so execute code; fixed in 1.3.9. The advisory names no Slack chain; quote one only from a
+  separate primary disclosure. A demonstrated exploit, not observed customer harm. Repository-file entry
   vectors are a separate hypothesis. Maps to: config files are code.
 - **Nx "s1ngularity", 2025-08-26.** Nx postmortem (2025-09-05): malicious npm versions, live
   about 4 hours, ran a post-install script that scanned for secrets and tried local AI CLIs;
   root cause was an injectable `pull_request_target` workflow and a leaked publish token. The
   postmortem does not say which flags were used; do not claim permission-skipping from it.
 
-All four feed the Incident File catalog.
+Outstanding: none of the four is yet entered in the Incident File catalog (still a stub).
 
 ## Named-idea candidates
 
@@ -161,11 +167,11 @@ Vendor: Claude Code docs (memory, hooks, permissions, best-practices); agents.md
 Building Effective Agents (2024-12-19) and effective context engineering; GitHub Copilot
 responsible use of agents. Research: arXiv:2310.06770, 2405.15793, 2507.09089, 2602.11988; METR
 2026-02-24; OpenAI 2026-02-23. Security: Willison 2025-06-16; OWASP LLM Top 10 2025;
-AWS-2025-015; Aim Labs / Tenable CVE-2025-54135; The Register 2025-07-21; Nx postmortem.
+AWS-2025-015; Cursor advisory GHSA-4cxx-hrm3-49rm (CVE-2025-54135,
+<https://github.com/cursor/cursor/security/advisories/GHSA-4cxx-hrm3-49rm>); The Register 2025-07-21; Nx postmortem.
 
 > **Verify before quoting:** hook and permission names and the 200-line guidance change with
-> releases. The CurXecute chain and fix version were not re-opened at fold time (disclosure page
-> returned empty); re-open before quoting.
+> releases. The Cursor advisory was re-opened post-draft (credits and 1.3.9 confirmed).
 
 ## Open questions for the author
 
@@ -244,6 +250,26 @@ checked against the chapter text or the primary source before acting.
 - C10 Long alt text: fixed; shortened.
 - C11 Rating labels used before the scale is introduced: fixed; "On this book's maturity scale" added.
 - C12 Opening scar told twice: rejected; the carrier retelling adds the diff as the only witness, which the prose critique asked to protect.
-- C13 No example output for the failure types: rejected; the budget is at its ceiling and each bullet states what to return.
+- C13 No example output for the failure types: rejected at Stage 5; reversed post-draft (see below).
 - S1 The second-engine pass covered the map; its findings are dispositioned in the Stage 1.5 section above, and none reopened at drafting.
 
+## Second-engine review (post-draft)
+
+Sixteen findings on the finished chapter, each checked against the vendor docs, the papers or the shell behaviour before acting.
+
+1. Accepted: the sandbox writes anywhere in the working directory by default and hooks run outside it. The chapter now adds a `denyWrite` rule for `./tests`, a CI rerun with the tests from main, and a corrected worked-run close; the diagram description no longer claims the tests sit outside the model's write reach.
+2. Accepted-modified: the worked run is labelled an illustration and the trace-looking assertion values are gone. `39900` matches the companion pricing code; the opening's `37900` stays as a hypothetical edit, not a measured result. A tested discount example stays on the author checklist (ruling 2).
+3. Accepted-modified: the script now fails closed when `jq` is missing or the input will not parse (exercised against a stand-in parser: unreadable input exits 2, a source path exits 0), and the fragment sets `"onFailure": "block"`. No repository test was added; a tested hook stays on the author checklist.
+4. Accepted: `-p` workspace trust and full-permission hooks stated, with the review or `disableAllHooks` remedy, under the scripted-use paragraph.
+5. Accepted: the file holds commands and non-standard conventions; the paper's "non-standard coding practices" finding and the docs' "may pick one arbitrarily" on conflicts are cited.
+6. Accepted: the four bullets became one compact result example (kind, bounded diagnostics, `state_changed`) with retry linked to 2.5 and 3.7. Reverses C13.
+7. Accepted: "breaks" and "does both" softened; the firewall's Bash-tool coverage and bypass limits are named.
+8. Accepted: measured feedback-driven coding separated from the unmeasured protection this combination gives the checks, in prose and the lens line; tiers unchanged.
+9. Accepted-modified: permission ordering cut to a pointer to 2.6 and hook exit semantics compressed to one clause; the acceptance-integrity example stays.
+10. Accepted: the gloss now says the checks and the way they ran must stay independently trustworthy.
+11. Accepted: "only blocking exit code", with the JSON denial noted.
+12. Accepted: the contamination finding keeps its "fix or problem-statement details" disjunction, and the conclusion is scoped to SWE-bench Verified.
+13. Accepted: the run separates the person's plan decision from code enforcing it; the human-review box is now neutral, not code-coloured.
+14. Accepted-modified (map only): synonyms, interface categories and the marketing label separated. The chapter still carries no alias line; aliases wait for author sign-off.
+15. Accepted: the incident entry is re-attributed to the Cursor advisory and its credited reporters, and the stale verify warning replaced; the Slack chain needs a separate primary source.
+16. Accepted: catalog entries marked outstanding; the catalog page is not edited here.

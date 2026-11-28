@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-labelledby="ttl desc">
 <title id="ttl">A coding agent: the model chooses each action, your code decides which actions are allowed</title>
-<desc id="desc">A rounded model node proposes the next search, edit or command. A rectangular harness of permission rules and a PreToolUse hook either blocks it, returning the reason to the model, or passes it into a sandbox. There, commands run tests, lint and type-check, and the results return to the model. The hook keeps the tests out of the model's write reach, and a rectangular human review reads the diff before merge.</desc>
+<desc id="desc">A rounded model node proposes the next search, edit or command. A rectangular harness of permission rules and a PreToolUse hook either blocks it, returning the reason to the model, or passes it into a sandbox. There, commands run tests, lint and type-check, and the results return to the model. The hook blocks edit-tool writes to the tests; shell writes need a sandbox rule and a rerun outside the agent's reach. A person, drawn as a neutral box, reads the diff before merge.</desc>
 <defs>
   <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk-wire" d="M0,0 L10,5 L0,10 z"/></marker>
   <marker id="arr-c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk-code" d="M0,0 L10,5 L0,10 z"/></marker>
@@ -106,7 +106,7 @@
 <!-- diff to human review -->
 <path class="wire-c" d="M700,336 L700,418" marker-end="url(#arr-c)"/>
 <text class="sub txt-code" x="708" y="372">the diff</text>
-<rect class="code-box" x="600" y="420" width="176" height="60"/>
-<text class="card-t txt-code" x="688" y="444" text-anchor="middle">Human review</text>
+<rect class="data-box" x="600" y="420" width="176" height="60"/>
+<text class="card-t txt" x="688" y="444" text-anchor="middle">Human review</text>
 <text class="sub txt" x="688" y="464" text-anchor="middle">reads the diff before merge</text>
 </svg>
