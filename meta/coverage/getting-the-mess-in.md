@@ -4,9 +4,9 @@
 > skeptical read, alias sweep, daily-tool, incidents, parser gotchas (folded from review).
 > Skipped: practitioner writeups (no primary source beyond vendor docs).
 
-**Thesis:** A model should be the last thing to touch a raw file, not the first: code parses
-what is structured, isolates untrusted bytes behind a typed intermediate document with source
-anchors, and calls vision only on the pages that need it.
+**Thesis:** Never hand a raw file to a model: code parses what is structured, isolates untrusted
+bytes behind a typed intermediate document with source anchors, and calls vision only on the
+pages code cannot read.
 
 **Budget:** Standard pattern, about 2,000 to 2,800 prose words.
 **Carrier:** Listing Studio step 1 (ingest): Northvale Furnishings spreadsheet feed plus the
@@ -45,7 +45,8 @@ most are decided here, quietly, before any model reasons about the product.
    (4.2). **Established.**
 5. **Tables and images get their own treatment.** Keep a table as rows and cells; send the
    spec-sheet dimension diagram to a typed vision call (2.2), not OCR text. *Skip it:* a
-   `height_range_in` of 25-50 lands under the wrong attribute. **Established.**
+   `height_range_in` of 25-50 lands under the wrong attribute. Tables as cells **Standard**;
+   a typed vision call for diagrams **Emerging** (uncited as a practice).
 6. **Typed intermediate document with provenance.** Parse into elements (type, text, page,
    region) before extracting Listing fields (2.2); extraction never reads raw bytes. Every value
    keeps file, page and region, or sheet and cell. This gives a seam to test, cache and swap
@@ -62,7 +63,8 @@ most are decided here, quietly, before any model reasons about the product.
    Assistant and Genspark; advice: cap upload dimensions instead of downscaling, show the user
    what the model sees, require confirmation for sensitive actions. Parse with a no-tools
    model, emit typed fields, validate in code. Scrub PII at intake (8.5). Depth → 4.6.
-   **Standard** risk; defenses **Established**, image defenses **Emerging**.
+   **Standard** risk; parser-level defenses **Standard**; model-level injection defenses
+   **Contested** (as in 4.6); image defenses an open research area (OWASP LLM01).
 8. **Cost and context economy.** Native PDF pays for text and page image. Classify first, send
    only pages needing vision (per-page tier routing, **Emerging**), cache by content hash and
    count tokens (**Standard**). Dumping headers, legal boilerplate and irrelevant pages also
@@ -71,7 +73,7 @@ most are decided here, quietly, before any model reasons about the product.
 9. **The failure-return contract.** Unparseable, encrypted, truncated or oversized files return
    a structured result (`status`, `reason`, `pages_ok`), never a raw exception or silent empty
    listing; partial success is flagged. Deterministic file failures **Standard**; partial-page
-   VLM failure handling **Established**. Retry and degradation → 7.1.
+   VLM failure handling **Emerging**. Retry and degradation → 7.1.
 
 ## Mention-and-link
 
@@ -103,15 +105,15 @@ ingestion" (upstream half of 5.2).
 
 ## Reader-verifiable anchors
 
-- Run the `docling` CLI on a multi-column PDF and open the emitted `DoclingDocument` JSON
+- Run `docling <file.pdf> --to json` on a multi-column PDF and open the emitted `DoclingDocument` JSON
   (`texts`, `tables`, `pictures`, furniture, bounding-box provenance).
 - Anthropic's and OpenAI's PDF docs state each page yields extracted text plus a page image;
   Claude Code's `Read` requires a page range on long PDFs (confirm locally before quoting).
 
 ## Incidents
 
-- Hidden prompts in arXiv preprints aimed at AI peer review (Nikkei Asia, 2025-07-01; Lin,
-  arXiv:2507.06185 counts 18 papers): white or microscopic text. Caught by visible-text checks
+- Hidden prompts in arXiv preprints aimed at AI peer review (Lin, arXiv:2507.06185, counts 18
+  papers): white or microscopic text. Caught by visible-text checks
   and no-tools parsing.
 - EchoLeak, CVE-2025-32711 (Aim Security, June 2025): zero-click injection via crafted email in
   Microsoft 365 Copilot, fixed server-side. Lesson: untrusted-data boundaries, privilege
@@ -178,7 +180,7 @@ Reviewer: an independent second engine. Verified against primary pages and repo 
    - a test that injected instructions inside a feed field stay data.
    Tests use only stdlib and pydantic; no Office libraries.
 3. Office and HTML depth: one paragraph, no deeper.
-4. Security: a short "Security & trust" section is warranted. It covers untrusted bytes, gives one paragraph to indirect injection and refers to 4.2 in plain text. EchoLeak is quoted only if the MSRC advisory is opened; otherwise it is cut. (Author checklist.)
+4. Security: a short "Security & trust" section is warranted. It covers untrusted bytes, gives one paragraph to indirect injection and refers to 4.6. EchoLeak is quoted only if the MSRC advisory is opened; otherwise it is cut. (Author checklist.)
 5. "Parse, then extract" appears as plain wording, not bolded as a named idea. Aliases are used only where sourced. (Author checklist.)
 6. Strict carrier scope: supplier feeds, spec sheets and product photos only.
 7. No From-production callout, no coinage, and no edits to shipped chapters.
@@ -247,3 +249,25 @@ Index by report (every numbered finding maps to a line above)
 - Cold reader, missing steps: hidden-text step (softened, carried by the Security section); `25-50` payoff (fixed); "drop or invent a cell" (supported in Gotchas, restatement cut); verdict mix (softened); string `value` (fixed: "Extraction decides... ingestion keeps the string"); `%PDF` path (fixed, `pdf` handoff); `MAX_BYTES` (value stated in prose); vision JSON and path field (fixed: `read_by`, labelled values validated by code); typed vision call returns `field` elements (fixed); furniture (glossed).
 - Cold reader, build test: `Page` shown, `MAX_BYTES` stated; PDF-to-Page named but not implemented; real vision call and Office conversion left out by the code-scope ruling (rejected: out of scope for a small example).
 - Cold reader, alt text: shortened; blank line: fixed; dense vendor paragraph: merged into one sentence.
+
+## Second-engine review (post-draft)
+
+An independent review of the finished chapter, its code and this map. Every finding was checked against the primary source (vendor docs, papers, the companion code run directly) before acting.
+
+1. Docling CLI command: accepted-modified. Docling's current main branch registers `convert` as a default command, so `docling convert` does run; the bare form `docling <file.pdf> --to json` works on both older and newer CLI layouts, so the chapter and the anchor above now use it. The Stage 5 log line is left as the record of that stage.
+2. Vision node drawn rounded: rejected. The sitewide precedent draws a model call inside a code-decided flow as rounded (the prompt-chaining diagram does the same); the node's "no tools, no routing" label and the code page router carry the split. Page 1's box now reads "text, table", matching the prose.
+3. `.xlsx` treated as text: accepted. The chapter now reads an `.xlsx` as a feed (cells anchored to sheet, row and column) and converts only `.docx` or `.pptx`; the sniff paragraph says a zip is told apart only by its entries. A code-comment fix is queued for the code pass.
+4. `ingest_pages` raises on an empty table, truncates ragged rows, and drops tables and text on vision pages: accepted, all three reproduced. Queued for the code pass with tests.
+5. Maturity overclaims: accepted-modified. Item 7 now splits parser-level defenses (Standard), model-level injection defenses (Contested, as in 4.6) and image defenses (open research). Item 5's diagram vision and item 9's partial-page handling are now Emerging. Not adopted: citing Unstructured `auto` for per-page routing, since its documentation describes a per-document choice. The chapter already says the Emerging verdict is reasoned, not benchmarked.
+6. Product photos untaught: accepted-modified. One sentence in Security & trust (decode, re-encode, drop metadata, per OWASP). Vendor image-size settings not added (not opened).
+7. Spec-sheet trace not tested: accepted, queued for the code pass (three-page test asserting the strings the prose quotes). Page 1's diagram box fixed. The diagram keeps its short locator for width.
+8. Thesis: accepted-modified, for this map (rewritten above). Not adopted for the chapter: the gloss states it just above, and the budget is full.
+9. Aliases unsourced: rejected for this stage. Aliases are the author's call. Candidates for the checklist: "document understanding" (Gemini docs title) and "document partitioning" (Unstructured docs title); "layout analysis" is arguably a sub-step.
+10. olmOCR as a cheap middle option: rejected on budget. The paper supports it (a 7B model; the authors report about $176 per million pages), so it is a candidate if space opens.
+11. Unstructured footnote: rejected. The partitioning page says `hi_res` is the only strategy that extracts PDF tables and has difficulty ordering multi-column documents.
+12. Edge bugs in `parse_html`, `sniff` and `ingest`: accepted, all reproduced. Queued for the code pass.
+13. OWASP URL, Nikkei date, ruling 4: accepted. The footnote now carries a retrieval date (a 2026 list exists, so the unversioned page may move); the Nikkei date is removed from Incidents; ruling 4 now points to 4.6.
+14. Part index, See also, daily-tool anchor: accepted-modified. Evaluation added to See also; 8.2 kept, since this map lists it. The part index still marks 6.1 planned but is not part of this change, so it goes to the author. The Claude Code `Read` anchor stays out, as it is unverified.
+15. Raw versus canonical field names: accepted-modified (one clause: extraction maps `capacity_lbs` to `weight_capacity_lbs`). Provider tabs: rejected, scoped out by ruling 2; author checklist.
+
+Confidentiality: the review found no leaks; no change.

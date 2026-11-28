@@ -101,7 +101,7 @@
 <path class="wire" d="M603,324 V354" marker-end="url(#arw)"/>
 <rect class="data-box" x="400" y="356" width="74" height="50" rx="4"/>
 <text class="mono-b txt" x="437" y="377" text-anchor="middle">p.1</text>
-<text class="sub txt-mute" x="437" y="395" text-anchor="middle">text</text>
+<text class="sub txt-mute" x="437" y="395" text-anchor="middle">text, table</text>
 <rect class="data-box" x="483" y="356" width="74" height="50" rx="4"/>
 <text class="mono-b txt" x="520" y="377" text-anchor="middle">p.2</text>
 <text class="sub txt-mute" x="520" y="395" text-anchor="middle">scan</text>
@@ -115,7 +115,7 @@
 
 <rect class="code-box" x="400" y="438" width="74" height="62"/>
 <text class="sub txt" x="437" y="464" text-anchor="middle">code reads</text>
-<text class="sub txt" x="437" y="480" text-anchor="middle">text layer</text>
+<text class="sub txt" x="437" y="480" text-anchor="middle">text, table</text>
 
 <rect class="model-box" x="483" y="438" width="157" height="62" rx="22"/>
 <text class="tag-lbl txt-model" x="561" y="458" text-anchor="middle">VISION MODEL</text>

@@ -22,13 +22,17 @@ def sniff(data: bytes) -> str:
     if data.startswith(b"%PDF"):
         return "pdf"
     if data.startswith(b"PK\x03\x04"):
-        return "office"          # zip container: convert, don't trust
+        return "office"          # zip: .xlsx, .docx or any zip; inspect entries
     if head.startswith((b"<!doctype html", b"<html")):
         return "html"
+    cut = data[:2048]
     try:
-        lines = data[:2048].decode("utf-8").splitlines()
-    except UnicodeDecodeError:
-        return "unknown"
+        text = cut.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        if len(data) <= 2048 or exc.start < len(cut) - 3:
+            return "unknown"     # bad bytes inside the head, not a cut character
+        text = cut[:exc.start].decode("utf-8")   # trim back to a character boundary
+    lines = text.splitlines()
     return "csv" if lines and "," in lines[0] else "unknown"
 # --8<-- [end:ingest-sniff]
 
@@ -53,27 +57,29 @@ def parse_csv(name: str, data: bytes) -> list[Element]:
 
 
 class _SpecSheet(HTMLParser):
-    """Collect <td> text. Scripts and styles are dropped."""
+    """Collect <td> text per <tr>. Scripts and styles are dropped."""
 
     def __init__(self) -> None:
         super().__init__()
-        self.cells: list[str] = []
+        self.rows: list[list[str]] = []
         self._skip = 0
         self._buf: list[str] | None = None
 
     def handle_starttag(self, tag, attrs):
         if tag in ("script", "style"):
             self._skip += 1
+        if tag == "tr":
+            self.rows.append([])
         if tag == "td":
             self._buf = []
+            if not self.rows:
+                self.rows.append([])
 
     def handle_endtag(self, tag):
         if tag in ("script", "style"):
-            self._skip -= 1
+            self._skip = max(0, self._skip - 1)
         if tag == "td" and self._buf is not None:
-            cell = "".join(self._buf).strip()
-            if cell:
-                self.cells.append(cell)
+            self.rows[-1].append("".join(self._buf).strip())   # empty stays ""
             self._buf = None
 
     def handle_data(self, data):
@@ -82,16 +88,14 @@ class _SpecSheet(HTMLParser):
 
 
 def parse_html(name: str, data: bytes) -> list[Element]:
-    """A two-column spec table becomes label/value elements."""
+    """A two-column spec table becomes label/value elements, one pair per row."""
     p = _SpecSheet()
     p.feed(data.decode("utf-8", errors="replace"))
-    out = []
-    for i in range(0, len(p.cells) - 1, 2):
-        out.append(Element(
-            kind="field", name=p.cells[i], value=p.cells[i + 1],
-            anchor=Anchor(file=name, locator=f"table cell {i // 2 + 1}"),
-        ))
-    return out
+    return [
+        Element(kind="field", name=row[0], value=row[1],
+                anchor=Anchor(file=name, locator=f"table row {n}"))
+        for n, row in enumerate(p.rows, start=1) if len(row) >= 2
+    ]
 
 
 # --8<-- [start:ingest-route]
@@ -109,7 +113,11 @@ def ingest(
         elif kind == "html":
             elements = parse_html(name, data)
         elif kind == "pdf" and pdf is not None:
-            return pdf(name, data)   # split into Pages, then ingest_pages
+            try:
+                return pdf(name, data)   # split into Pages, then ingest_pages
+            except Exception as exc:
+                return IngestResult(status="failed",
+                                    reason=f"pdf reader error: {type(exc).__name__}")
         elif kind in ("pdf", "office"):
             return IngestResult(status="failed", reason=f"no {kind} reader configured")
         else:
